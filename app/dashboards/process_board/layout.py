@@ -24,23 +24,24 @@ _LABEL_STYLE = {"color": shell.CRIMSON, "fontWeight": "bold", "fontSize": "13px"
                 "display": "block", "marginBottom": "4px", "textAlign": "center"}
 
 
-def process_header() -> html.Div:
+def process_header(title: str = "ALL THINGS PROCESS",
+                   subtitle: str = "Process Leaderboard") -> html.Div:
     """Same contained-backdrop banner as the Velo Board (LMU arch on the
     spray-paint square, Alfa Slab marquee), titled for this board."""
     arch = html.Img(src=_LMU_ARCH_SRC, alt="LMU", className="paw-banner-crest",
                     style={"display": "block", "margin": "0 auto", "height": "104px",
                            "width": "auto"})
-    title = html.Div("ALL THINGS PROCESS", className="paw-banner-title", style={
+    title_node = html.Div(title, className="paw-banner-title", style={
         "textAlign": "center", "color": "#ffffff", "fontFamily": MARQUEE_FONT,
         "fontSize": "40px", "letterSpacing": "6px", "marginTop": "16px",
         "lineHeight": "1.1",
     })
-    subtitle = html.Div("Process Leaderboard", style={
+    subtitle_node = html.Div(subtitle, style={
         "textAlign": "center", "color": "#ffffff", "fontFamily": "Teko, Arial, sans-serif",
         "fontSize": "22px", "letterSpacing": "4px", "textTransform": "uppercase",
         "marginTop": "6px",
     })
-    box = html.Div([arch, title, subtitle], style={
+    box = html.Div([arch, title_node, subtitle_node], style={
         "background": f"url({_BACKDROP}) center/cover no-repeat",
         "borderRadius": "10px", "textAlign": "center",
         "boxShadow": "0 2px 8px rgba(0,0,0,0.18)", "padding": "18px 30px 22px",
