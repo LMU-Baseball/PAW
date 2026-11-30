@@ -104,20 +104,23 @@
 
   <h3 style="margin: 28px 0 4px;">Deleted accounts</h3>
   <p style="font-size: 14px; color: #555; margin: 0 0 10px;">
-    These emails can't sign in or sign up. <strong>Restore account</strong> brings the account back
+    These emails can't sign in or sign up until the "Blocked until" date, when the email frees up
+    for a new sign-up on its own. <strong>Restore account</strong> brings the account back
     as it was. <strong>Allow new sign-up</strong> lets the email create a brand-new account (the old
     one can't be restored after that).
   </p>
   {% if removed %}
   <div class="acct-wrap">
   <table class="acct">
-    <thead><tr><th>Name</th><th>Email</th><th>Deleted</th><th></th></tr></thead>
+    <thead><tr><th>Name</th><th>Email</th><th>Deleted</th><th>Blocked until</th><th></th></tr></thead>
     <tbody>
     {% for u in removed %}
       <tr class="off" data-search="{{ (u.name ~ ' ' ~ u.email)|lower }}">
         <td>{{ u.name }}</td>
         <td>{{ u.email }}</td>
         <td>{{ (u.removed_at.strftime('%b ') ~ u.removed_at.day ~ u.removed_at.strftime(', %Y')) if u.removed_at else '—' }}</td>
+        {% set until = u.blocked_until %}
+        <td>{{ (until.strftime('%b ') ~ until.day ~ until.strftime(', %Y')) if until else '—' }}</td>
         <td class="actions">
           <button type="button" data-confirm
                   data-url="{{ url_for('auth.account_action', user_id=u.id, action='restore') }}"
