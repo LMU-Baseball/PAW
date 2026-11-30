@@ -371,3 +371,59 @@ def test_accounts_page_has_two_controls_per_row(app):
 def test_accounts_page_has_search(app):
     page = _client_logged_in(app, "coach@lmu.edu").get("/accounts").data
     assert b'id="acct-search"' in page and b'data-search="' in page
+
+
+def _age_deletion(app, email, days):
+    from datetime import timedelta
+
+    from app.auth.models import _utcnow
+    with app.app_context():
+        user = User.query.filter_by(email=email).one()
+        user.removed_at = _utcnow() - timedelta(days=days)
+        db.session.commit()
+        return user.id
+
+
+def test_deleted_email_frees_up_after_a_year(app, monkeypatch):
+    monkeypatch.delenv("PAW_DELETE_BLOCK_DAYS", raising=False)
+    coach = _client_logged_in(app, "coach@lmu.edu")
+    pid = _uid(app, "player@lmu.edu")
+    coach.post(f"/accounts/{pid}/delete", data=_OK)
+    page = coach.get("/accounts").data.decode()
+    assert "Blocked until" in page and "player@lmu.edu" in page
+
+    _age_deletion(app, "player@lmu.edu", 364)
+    fresh = app.test_client()
+    resp = fresh.post("/register", data={"name": "Player Again", "email": "player@lmu.edu",
+                                         "password": "password123", "confirm": "password123",
+                                         "player_type": ["pitcher"]}, follow_redirects=True)
+    assert b"removed from the PAW" in resp.data
+
+    _age_deletion(app, "player@lmu.edu", 366)
+    fresh.post("/register", data={"name": "Player Again", "email": "player@lmu.edu",
+                                  "password": "password123", "confirm": "password123",
+                                  "player_type": ["pitcher"]})
+    with app.app_context():
+        old = db.session.get(User, pid)
+        assert old.released_at is not None and old.email.startswith("released-")
+        assert not old.is_active
+        new = User.query.filter_by(email="player@lmu.edu").one()
+        assert new.id != pid
+    assert b"released-" not in coach.get("/accounts").data
+
+
+def test_expired_deletion_drops_off_list_and_never_when_zero(app, monkeypatch):
+    coach = _client_logged_in(app, "coach@lmu.edu")
+    pid = _uid(app, "player@lmu.edu")
+    coach.post(f"/accounts/{pid}/delete", data=_OK)
+    _age_deletion(app, "player@lmu.edu", 400)
+
+    monkeypatch.setenv("PAW_DELETE_BLOCK_DAYS", "0")
+    assert b"player@lmu.edu" in coach.get("/accounts").data
+    with app.app_context():
+        assert db.session.get(User, pid).released_at is None
+
+    monkeypatch.setenv("PAW_DELETE_BLOCK_DAYS", "365")
+    assert b"player@lmu.edu" not in coach.get("/accounts").data
+    with app.app_context():
+        assert db.session.get(User, pid).released_at is not None

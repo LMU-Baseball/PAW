@@ -78,6 +78,18 @@ class User(UserMixin, db.Model):
     def get_id(self) -> str:
         return f"{self.id}:{self.session_epoch or 0}"
 
+    def release_email(self) -> None:
+        # Rename rather than erase, so their old Forge posts keep an author.
+        self.email = f"released-{self.id}.{self.email}"
+        self.released_at = _utcnow()
+
+    @property
+    def blocked_until(self) -> datetime | None:
+        days = delete_block_days()
+        if not days or self.removed_at is None:
+            return None
+        return self.removed_at + timedelta(days=days)
+
     def sign_out_everywhere(self) -> None:
         self.session_epoch = (self.session_epoch or 0) + 1
 
@@ -148,6 +160,33 @@ def reverify_days() -> int:
         return max(0, int(os.getenv("PAW_REVERIFY_DAYS", "0")))
     except ValueError:
         return 0
+
+
+def delete_block_days() -> int:
+    """How long a deleted account's email stays blocked before it frees up
+    for a new sign-up on its own. By then LMU has usually shut the email off,
+    and it keeps the Deleted accounts list from growing forever. 0 = never."""
+    try:
+        return max(0, int(os.getenv("PAW_DELETE_BLOCK_DAYS", "365")))
+    except ValueError:
+        return 365
+
+
+def release_expired_deletions() -> int:
+    """Free every deleted account whose block has run out. Called lazily from
+    the sign-in/sign-up/Accounts pages, so no scheduled job is needed."""
+    days = delete_block_days()
+    if not days:
+        return 0
+    cutoff = _utcnow() - timedelta(days=days)
+    expired = (User.query.filter_by(is_active=False)
+               .filter(User.released_at.is_(None), User.removed_at.isnot(None),
+                       User.removed_at <= cutoff).all())
+    for user in expired:
+        user.release_email()
+    if expired:
+        db.session.commit()
+    return len(expired)
 
 
 def _reverify_exempt() -> set[str]:

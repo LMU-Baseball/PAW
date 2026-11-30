@@ -248,6 +248,13 @@ which is how the coaches want it for now. If it's ever turned on, it's what
 locks out a player who has left once LMU shuts off their email; until then,
 cut someone off right away from the Accounts page.
 
+**Deleted accounts free up after a year.** Delete account on the Accounts page
+blocks that email from signing in or signing up. After `PAW_DELETE_BLOCK_DAYS`
+(default 365; `0` = never) the email frees up for a new sign-up on its own --
+same as clicking Allow new sign-up -- and drops off the Deleted accounts list.
+No scheduled job: it's checked whenever someone signs in, signs up, uses
+Forgot password, or opens the Accounts page.
+
 The shared fallback accounts (`coaches@lmu.edu`/`team@lmu.edu`) have no inbox
 anyone reads, so they'd fail the code check after 30 days. To keep them, list
 them in `PAW_REVERIFY_EXEMPT_EMAILS` (comma-separated). They then skip the

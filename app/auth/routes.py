@@ -18,7 +18,7 @@ from wtforms.widgets import CheckboxInput, ListWidget
 from app.auth import tokens
 from app.auth.access import account_admin_required
 from app.auth.mail import mail_enabled, send_mail
-from app.auth.models import PLAYER_TYPES, User, is_coach_email
+from app.auth.models import PLAYER_TYPES, User, is_coach_email, release_expired_deletions
 from app.auth.models import _utcnow as _now
 from app.extensions import db, limiter
 
@@ -239,6 +239,7 @@ def login():
         return redirect(url_for("main.index"))
     form = LoginForm()
     if form.validate_on_submit():
+        release_expired_deletions()
         user = User.query.filter_by(email=form.email.data.strip().lower()).first()
         if user and user.is_active and user.check_password(form.password.data):
             if mail_enabled() and not user.email_verified:
@@ -274,6 +275,7 @@ def register():
         # pre-listed individuals) OR the coach code (self-service, no
         # allowlist maintenance needed) -- either one is sufficient.
         is_coach_signup = is_coach_email(email) or _matches_coach_code(form.team_code.data)
+        release_expired_deletions()
         existing = User.query.filter_by(email=email).first()
         if existing and not existing.is_active:
             flash(REMOVED_MSG, "error")
@@ -427,6 +429,7 @@ def forgot_password():
         # Coaches chose a clear "no account" answer over hiding who has one:
         # it's a team-only app and a typo'd email otherwise looks like a lost
         # email. The 5/hour limit above still caps lookups.
+        release_expired_deletions()
         user = _lookup(form.email.data)
         if user is None:
             form.email.errors.append(NO_ACCOUNT)
@@ -484,6 +487,7 @@ DEFAULT_RESET_PASSWORD = "golions"
 @login_required
 @account_admin_required
 def accounts():
+    release_expired_deletions()
     users = User.query.filter_by(is_active=True).order_by(User.role, User.name).all()
     removed = (User.query.filter_by(is_active=False).filter(User.released_at.is_(None))
                .order_by(User.removed_at.desc(), User.name).all())
@@ -530,9 +534,7 @@ def account_action(user_id, action):
             flash("Delete the account first.", "error")
             return redirect(url_for("auth.accounts"))
         email = user.email
-        # Rename rather than erase, so their old Forge posts keep an author.
-        user.email = f"released-{user.id}.{email}"
-        user.released_at = _now()
+        user.release_email()
         msg = f"{email} can sign up for a new PAW account now."
     elif action == "make-coach":
         user.role = "coach"
