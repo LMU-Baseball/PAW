@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import math
 import os
+import re
+from urllib.parse import quote
 
 PART_SIZE = 16 * 1024 ** 2
 UPLOAD_URL_TTL = 6 * 3600
@@ -63,6 +65,17 @@ def thumb_key(channel_id: int, video_id: int) -> str:
     return f"forge/{channel_id}/{video_id}/thumb.jpg"
 
 
+def file_key(channel_id: int, file_id: int, filename: str) -> str:
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "_", os.path.basename(filename or ""))[-120:].strip("._")
+    return f"forge/{channel_id}/files/{file_id}/{safe or 'file'}"
+
+
+def disposition(mode: str, filename: str) -> str:
+    """Content-Disposition with an ASCII fallback plus the real (UTF-8) name."""
+    ascii_name = re.sub(r'[^A-Za-z0-9._ ()-]+', "_", filename or "file") or "file"
+    return f"{mode}; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(filename or 'file')}"
+
+
 def part_count(size: int) -> int:
     return max(1, math.ceil(size / PART_SIZE))
 
@@ -90,10 +103,13 @@ def abort_multipart(key: str, upload_id: str) -> None:
     _s3().abort_multipart_upload(Bucket=bucket(), Key=key, UploadId=upload_id)
 
 
-def view_url(key: str, content_type: str | None = None) -> str:
+def view_url(key: str, content_type: str | None = None,
+             content_disposition: str | None = None) -> str:
     params = {"Bucket": bucket(), "Key": key}
     if content_type:
         params["ResponseContentType"] = content_type
+    if content_disposition:
+        params["ResponseContentDisposition"] = content_disposition
     return _s3().generate_presigned_url("get_object", Params=params, ExpiresIn=VIEW_URL_TTL)
 
 

@@ -215,6 +215,48 @@
     return { wrap, video: null, tools: null };
   }
 
+  function fmtSize(bytes) {
+    if (bytes >= 1048576) return (bytes / 1048576).toFixed(bytes >= 10485760 ? 0 : 1) + " MB";
+    return Math.max(1, Math.round(bytes / 1024)) + " KB";
+  }
+
+  function fileBlock(f) {
+    const wrap = el("div", "ff");
+    const url = `/forge/file/${f.id}`;
+    if (f.kind === "image") {
+      const a = el("a", "ff-img");
+      a.href = url;
+      a.target = "_blank";
+      a.rel = "noopener";
+      const img = el("img");
+      img.src = url;
+      img.alt = f.name;
+      img.loading = "lazy";
+      a.appendChild(img);
+      wrap.appendChild(a);
+    } else {
+      const a = el("a", "ff-card");
+      a.href = f.kind === "pdf" ? url : `${url}?download=1`;
+      if (f.kind === "pdf") { a.target = "_blank"; a.rel = "noopener"; }
+      const ext = (f.name.split(".").pop() || "").slice(0, 4).toUpperCase();
+      a.appendChild(el("div", "ff-icon" + (f.kind === "pdf" ? " pdf" : ""),
+                       f.kind === "pdf" ? "PDF" : (f.name.includes(".") ? ext : "FILE")));
+      const info = el("div", "ff-info");
+      info.appendChild(el("div", "ff-name", f.name));
+      if (f.size) info.appendChild(el("div", "ff-size", fmtSize(f.size)));
+      a.appendChild(info);
+      wrap.appendChild(a);
+    }
+    if (f.kind !== "file") {
+      const tools = el("div", "ff-tools");
+      const dl = el("a", null, "Download");
+      dl.href = `${url}?download=1`;
+      tools.appendChild(dl);
+      wrap.appendChild(tools);
+    }
+    return wrap;
+  }
+
   function renderFeed() {
     const feed = $("forge-feed");
     const atBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 80;
@@ -268,6 +310,7 @@
           vb.tools.appendChild(stamp);
         }
       }
+      if (post.file) body.appendChild(fileBlock(post.file));
       const thread = el("div", "fc");
       for (const c of kids.get(post.id) || []) thread.appendChild(postNode(c, post.video ? getVideo : null, post.created_at).row);
       if (!post.deleted) {
@@ -389,7 +432,7 @@
       const ub = $("forge-upload-btn");
       ub.hidden = !(d.channel.can_upload && cfg.uploads_enabled);
       $("forge-note").textContent = d.channel.can_upload && !cfg.uploads_enabled
-        ? "Video uploads are being set up -- messages work now." : "";
+        ? "Uploads are being set up -- messages work now." : "";
       let changed = false;
       for (const p of state.posts.values()) {
         const v = p.video && d.videos && d.videos[p.video.id];
@@ -417,7 +460,7 @@
   function deletePost(id) {
     if (!window.confirm("Delete this message?")) return;
     api(`/forge/api/posts/${id}`, { method: "DELETE" })
-      .then(() => { const p = state.posts.get(id); if (p) { p.deleted = true; p.body = ""; p.video = null; p.can_delete = false; } renderFeed(); })
+      .then(() => { const p = state.posts.get(id); if (p) { p.deleted = true; p.body = ""; p.video = null; p.file = null; p.can_delete = false; } renderFeed(); })
       .catch((e) => alertNote(e.message));
   }
 
@@ -450,21 +493,63 @@
     });
   }
 
-  function startUploadPanel(file, duration) {
+  // Uploads the file's parts straight to S3 (3 at a time, each retried) and
+  // returns them in the shape the /complete endpoints expect.
+  async function sendParts(start, file, onPct, onRetry, isCancelled) {
+    const n = start.urls.length;
+    const loaded = new Array(n).fill(0);
+    const etags = new Array(n);
+    let next = 0;
+    const update = () => onPct(Math.min(100, (loaded.reduce((a, b) => a + b, 0) / file.size) * 100));
+    const worker = async () => {
+      while (!isCancelled() && next < n) {
+        const i = next++;
+        const blob = file.slice(i * start.part_size, Math.min(file.size, (i + 1) * start.part_size));
+        for (let attempt = 1; ; attempt++) {
+          try {
+            etags[i] = await putPart(start.urls[i], blob, (b) => { loaded[i] = b; update(); });
+            loaded[i] = blob.size;
+            update();
+            break;
+          } catch (e) {
+            loaded[i] = 0;
+            if (attempt >= PART_RETRIES || isCancelled()) throw e;
+            onRetry();
+            await new Promise((r) => setTimeout(r, 1500 * attempt));
+          }
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(PARALLEL_PARTS, n) }, worker));
+    return etags.map((etag, i) => ({ n: i + 1, etag }));
+  }
+
+  // kind "video" goes through the 720p processing queue; "file" (photo, PDF,
+  // anything else) is posted as soon as it lands.
+  function startUploadPanel(file, duration, kind = "video") {
     const channelId = state.channel.id;
+    const isVideo = kind === "video";
+    const api_ = isVideo
+      ? { start: `/forge/api/channels/${channelId}/uploads`, item: (id) => `/forge/api/uploads/${id}` }
+      : { start: `/forge/api/channels/${channelId}/files`, item: (id) => `/forge/api/files/${id}` };
     const panel = el("div", "fu");
-    panel.appendChild(el("div", "fu-name", `${file.name} · ${(file.size / 1048576).toFixed(0)} MB` +
-      (duration ? ` · ${fmtClock(duration)}` : "")));
+    panel.appendChild(el("div", "fu-name", isVideo
+      ? `${file.name} · ${(file.size / 1048576).toFixed(0)} MB` + (duration ? ` · ${fmtClock(duration)}` : "")
+      : `${file.name} · ${fmtSize(file.size)}`));
     const note = el("textarea");
-    note.placeholder = "Add a note for the coaches (what you worked on, what felt off)…";
+    note.placeholder = isVideo
+      ? "Add a note for the coaches (what you worked on, what felt off)…"
+      : "Add a note (optional)…";
     note.maxLength = 4000;
     panel.appendChild(note);
-    const muteRow = el("label", "fu-mute");
     const mute = document.createElement("input");
-    mute.type = "checkbox";
-    muteRow.appendChild(mute);
-    muteRow.appendChild(document.createTextNode(" Remove audio"));
-    panel.appendChild(muteRow);
+    if (isVideo) {
+      const muteRow = el("label", "fu-mute");
+      mute.type = "checkbox";
+      muteRow.appendChild(mute);
+      muteRow.appendChild(document.createTextNode(" Remove audio"));
+      panel.appendChild(muteRow);
+    }
     const bar = el("div", "fu-bar");
     const fill = el("div");
     bar.appendChild(fill);
@@ -486,7 +571,7 @@
     let videoId = null;
     cancel.addEventListener("click", () => {
       cancelled = true;
-      if (videoId) api(`/forge/api/uploads/${videoId}/abort`, { method: "POST", body: {} }).catch(() => {});
+      if (videoId) api(`${api_.item(videoId)}/abort`, { method: "POST", body: {} }).catch(() => {});
       panel.remove();
     });
 
@@ -499,43 +584,19 @@
       msg.textContent = "Starting upload… keep this page open.";
       state.uploads += 1;
       try {
-        const start = await api(`/forge/api/channels/${channelId}/uploads`, { method: "POST",
-          body: { name: file.name, size: file.size, type: file.type, duration,
-                  strip_audio: mute.checked } });
-        videoId = start.video_id;
-        const n = start.urls.length;
-        const loaded = new Array(n).fill(0);
-        const etags = new Array(n);
-        let next = 0;
-        const update = () => {
-          const pct = Math.min(100, (loaded.reduce((a, b) => a + b, 0) / file.size) * 100);
+        const start = await api(api_.start, { method: "POST",
+          body: isVideo ? { name: file.name, size: file.size, type: file.type, duration,
+                            strip_audio: mute.checked }
+                        : { name: file.name, size: file.size, type: file.type } });
+        videoId = isVideo ? start.video_id : start.file_id;
+        const parts = await sendParts(start, file, (pct) => {
           fill.style.width = pct.toFixed(1) + "%";
           msg.textContent = `Uploading… ${pct.toFixed(0)}% — keep this page open.`;
-        };
-        const worker = async () => {
-          while (!cancelled && next < n) {
-            const i = next++;
-            const blob = file.slice(i * start.part_size, Math.min(file.size, (i + 1) * start.part_size));
-            for (let attempt = 1; ; attempt++) {
-              try {
-                etags[i] = await putPart(start.urls[i], blob, (b) => { loaded[i] = b; update(); });
-                loaded[i] = blob.size;
-                update();
-                break;
-              } catch (e) {
-                loaded[i] = 0;
-                if (attempt >= PART_RETRIES || cancelled) throw e;
-                msg.textContent = "Connection hiccup — retrying…";
-                await new Promise((r) => setTimeout(r, 1500 * attempt));
-              }
-            }
-          }
-        };
-        await Promise.all(Array.from({ length: Math.min(PARALLEL_PARTS, n) }, worker));
+        }, () => { msg.textContent = "Connection hiccup — retrying…"; }, () => cancelled);
         if (cancelled) return;
         msg.textContent = "Finishing…";
-        const done = await api(`/forge/api/uploads/${videoId}/complete`, { method: "POST",
-          body: { parts: etags.map((etag, i) => ({ n: i + 1, etag })), note: note.value } });
+        const done = await api(`${api_.item(videoId)}/complete`, { method: "POST",
+          body: { parts, note: note.value } });
         if (state.channel && state.channel.id === channelId) {
           addPosts([done.post]);
           state.scrollToEnd = true;
@@ -546,7 +607,7 @@
         if (cancelled) return;
         msg.className = "fu-msg err";
         msg.textContent = `Upload failed: ${e.message} Check your connection and try again.`;
-        if (videoId) api(`/forge/api/uploads/${videoId}/abort`, { method: "POST", body: {} }).catch(() => {});
+        if (videoId) api(`${api_.item(videoId)}/abort`, { method: "POST", body: {} }).catch(() => {});
         videoId = null;
         go.disabled = false;
         go.textContent = "Try again";
@@ -558,15 +619,26 @@
     });
   }
 
-  async function onFileChosen() {
-    const input = $("forge-file");
-    const file = input.files && input.files[0];
-    input.value = "";
-    if (!file || !state.channel) return;
+  async function startVideo(file) {
     if (file.size > cfg.max_bytes) return alertNote("That video is over 4 GB. Trim it in Photos and try again.");
     const duration = await readDuration(file);
     if (duration > cfg.max_duration + 30) return alertNote("Videos can be up to 20 minutes. Trim it in Photos and try again.");
     startUploadPanel(file, duration);
+  }
+
+  // One Upload button for everything: videos take the video path (720p +
+  // in-feed player), anything else is posted as a file.
+  function onFilesChosen() {
+    const input = $("forge-file");
+    const files = [...(input.files || [])];
+    input.value = "";
+    if (!state.channel) return;
+    for (const file of files) {
+      if (!file.size) { alertNote(`${file.name} is empty.`); continue; }
+      if ((file.type || "").startsWith("video/")) { startVideo(file); continue; }
+      if (file.size > cfg.max_file_bytes) { alertNote(`${file.name} is over 500 MB.`); continue; }
+      startUploadPanel(file, 0, "file");
+    }
   }
 
   // ---------- "do you pitch?" for accounts made before sign-up asked ----------
@@ -603,7 +675,7 @@
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); }
   });
   $("forge-upload-btn").addEventListener("click", () => $("forge-file").click());
-  $("forge-file").addEventListener("change", onFileChosen);
+  $("forge-file").addEventListener("change", onFilesChosen);
   $("forge-back").addEventListener("click", () => { $("forge").classList.remove("open"); state.channel = null; renderChannels(); loadChannels(); });
   $("forge-season").addEventListener("change", (e) => { state.season = e.target.value; state.posts = new Map(); state.lastId = 0; loadPosts(true); });
   window.addEventListener("beforeunload", (e) => { if (state.uploads > 0) { e.preventDefault(); e.returnValue = ""; } });

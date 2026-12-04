@@ -42,10 +42,14 @@ class FakeS3:
                             lambda key, upload_id, parts: self.completed.append((key, parts)))
         monkeypatch.setattr(S, "abort_multipart",
                             lambda key, upload_id: self.aborted.append(key))
-        monkeypatch.setattr(S, "view_url", lambda key, ctype=None: f"https://signed/{key}")
+        monkeypatch.setattr(S, "view_url", self._view_url)
         monkeypatch.setattr(S, "download", lambda key, path: shutil.copy(self.objects[key], path))
         monkeypatch.setattr(S, "upload", self._upload)
         monkeypatch.setattr(S, "delete", lambda key: self.deleted.append(key))
+
+    def _view_url(self, key, ctype=None, disposition=None):
+        self.last_view = (key, ctype, disposition)
+        return f"https://signed/{key}"
 
     def _upload(self, path, key, ctype):
         fd, keep = tempfile.mkstemp(suffix=os.path.splitext(path)[1])
@@ -747,3 +751,100 @@ def test_players_only_get_unread_badges_on_their_own_channel(app):
     assert badges(a)[mine] == 1 and badges(a)[other] == 0
     _say(a, other, "player comment")
     assert badges(coach)[other] == 1
+
+
+# --- photos, PDFs and other files ---
+
+def _send_file(client, chan, name, size=10, note=""):
+    start = client.post(f"/forge/api/channels/{chan}/files", {"name": name, "size": size})
+    assert start.status_code == 201, start.json
+    fid = start.json["file_id"]
+    parts = [{"n": n, "etag": f"e{n}"} for n in range(1, len(start.json["urls"]) + 1)]
+    r = client.post(f"/forge/api/files/{fid}/complete", {"parts": parts, "note": note})
+    assert r.status_code == 201, r.json
+    return fid, r.json["post"]
+
+
+def test_file_kinds_from_extension():
+    assert F.file_kind("IMG_0042.JPG") == ("image", "image/jpeg")
+    assert F.file_kind("plan.pdf") == ("pdf", "application/pdf")
+    for risky in ("x.svg", "x.html", "x.heic", "notes.docx", "noext"):
+        assert F.file_kind(risky) == ("file", "application/octet-stream")
+
+
+def test_file_upload_posts_right_away_with_its_note(app, s3):
+    a, b = Client(app, "a@lmu.edu"), Client(app, "b@lmu.edu")
+    chan = _chan(app, "a@lmu.edu")
+    fid, post = _send_file(a, chan, "Lift Plan (week 2).pdf", note="this week's lifts")
+    assert post["body"] == "this week's lifts" and post["video"] is None
+    assert post["file"] == {"id": fid, "status": "ready", "name": "Lift Plan (week 2).pdf",
+                            "size": 10, "kind": "pdf"}
+    assert s3.completed[-1][0] == f"forge/{chan}/files/{fid}/Lift_Plan_week_2_.pdf"
+    seen = b.get(f"/forge/api/channels/{chan}/posts").json["posts"]
+    assert seen[-1]["file"]["id"] == fid
+
+
+def test_file_can_post_with_no_note(app, s3):
+    a = Client(app, "a@lmu.edu")
+    _, post = _send_file(a, _chan(app, "a@lmu.edu"), "grip.png")
+    assert post["body"] == "" and post["file"]["kind"] == "image"
+
+
+def test_only_owner_or_coach_can_upload_files_and_limits(app, s3):
+    a, b, coach = Client(app, "a@lmu.edu"), Client(app, "b@lmu.edu"), Client(app, "coach@lmu.edu")
+    chan = _chan(app, "a@lmu.edu")
+    url = f"/forge/api/channels/{chan}/files"
+    assert b.post(url, {"name": "x.jpg", "size": 10}).status_code == 403
+    assert coach.post(url, {"name": "x.jpg", "size": 10}).status_code == 201
+    assert a.post(url, {"name": "x.jpg", "size": 0}).status_code == 400
+    assert a.post(url, {"name": "x.zip", "size": F.MAX_FILE_BYTES + 1}).status_code == 400
+
+
+def test_file_view_inline_only_for_photos_and_pdfs(app, s3):
+    a, b = Client(app, "a@lmu.edu"), Client(app, "b@lmu.edu")
+    chan = _chan(app, "a@lmu.edu")
+    img, _ = _send_file(a, chan, "grip.jpg")
+    r = b.get(f"/forge/file/{img}")
+    assert r.status_code == 302 and r.headers["Location"].startswith("https://signed/")
+    assert s3.last_view[1] == "image/jpeg" and s3.last_view[2].startswith("inline;")
+    b.get(f"/forge/file/{img}?download=1")
+    assert s3.last_view[2].startswith("attachment;")
+    page, _ = _send_file(a, chan, "evil.html")
+    b.get(f"/forge/file/{page}")
+    assert s3.last_view[1] == "application/octet-stream"
+    assert s3.last_view[2].startswith("attachment;") and "evil.html" in s3.last_view[2]
+
+
+def test_deleted_or_unfinished_files_are_not_served(app, s3):
+    a, b = Client(app, "a@lmu.edu"), Client(app, "b@lmu.edu")
+    chan = _chan(app, "a@lmu.edu")
+    pending = a.post(f"/forge/api/channels/{chan}/files", {"name": "x.pdf", "size": 10}).json["file_id"]
+    assert b.get(f"/forge/file/{pending}").status_code == 404
+    assert b.post(f"/forge/api/files/{pending}/complete",
+                  {"parts": [{"n": 1, "etag": "e"}]}).status_code == 404
+    fid, post = _send_file(a, chan, "x.pdf")
+    a.delete(f"/forge/api/posts/{post['id']}")
+    assert b.get(f"/forge/file/{fid}").status_code == 404
+    deleted = [p for p in b.get(f"/forge/api/channels/{chan}/posts").json["posts"] if p["id"] == post["id"]]
+    assert deleted[0]["file"] is None
+
+
+def test_file_upload_abort_and_stale_expiry(app, s3):
+    from app.forge import transcode
+    a = Client(app, "a@lmu.edu")
+    chan = _chan(app, "a@lmu.edu")
+    fid = a.post(f"/forge/api/channels/{chan}/files", {"name": "a.pdf", "size": 10}).json["file_id"]
+    assert a.post(f"/forge/api/files/{fid}/abort").status_code == 200
+    stale = a.post(f"/forge/api/channels/{chan}/files", {"name": "b.pdf", "size": 10}).json["file_id"]
+    with app.app_context():
+        assert db.session.get(F.ForgeFile, fid).status == "failed"
+        F.set_file(db.session.get(F.ForgeFile, stale),
+                   created_at=F._now() - timedelta(hours=F.STALE_UPLOAD_HOURS + 1))
+        assert transcode.expire_stale_uploads() == 1
+        assert db.session.get(F.ForgeFile, stale).status == "failed"
+
+
+def test_page_has_one_upload_button_for_any_file(app):
+    page = Client(app, "a@lmu.edu").c.get("/forge/").data
+    assert b">Upload</button>" in page and b'id="forge-file" multiple hidden' in page
+    assert b"accept=" not in page and b"forge-file-btn" not in page
