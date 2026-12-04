@@ -14,6 +14,7 @@ or stops being a pitcher keeps its history (it just drops off the list).
 """
 from __future__ import annotations
 
+import os
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, or_, text
@@ -24,6 +25,7 @@ from app.extensions import add_missing_columns, db
 
 MAX_UPLOAD_BYTES = 4 * 1024 ** 3
 MAX_DURATION_SEC = 20 * 60
+MAX_FILE_BYTES = 500 * 1024 ** 2
 MAX_BODY_CHARS = 4000
 # Uploads that never finished (tab closed mid-upload) are given up on after this.
 STALE_UPLOAD_HOURS = 24
@@ -91,6 +93,45 @@ class ForgeVideo(db.Model):
                 "name": self.original_name, "muted": bool(self.strip_audio)}
 
 
+# Only these show inline (photo in the feed, PDF in a browser tab). Anything
+# else -- including SVG and HTML, which can carry script -- is served as a
+# plain download.
+_IMAGE_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
+                ".gif": "image/gif", ".webp": "image/webp"}
+
+
+def file_kind(name: str) -> tuple[str, str]:
+    """(kind, content type) for an uploaded file, from its extension."""
+    ext = os.path.splitext(name or "")[1].lower()
+    if ext in _IMAGE_TYPES:
+        return "image", _IMAGE_TYPES[ext]
+    if ext == ".pdf":
+        return "pdf", "application/pdf"
+    return "file", "application/octet-stream"
+
+
+class ForgeFile(db.Model):
+    """A photo, PDF or any other file posted to a channel. Unlike video it is
+    stored as uploaded -- no processing step."""
+    __tablename__ = "forge_files"
+
+    id = db.Column(db.Integer, primary_key=True)
+    channel_id = db.Column(db.Integer, db.ForeignKey("forge_channels.id"), nullable=False, index=True)
+    uploader_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    status = db.Column(db.String(16), nullable=False, default="uploading", index=True)
+    name = db.Column(db.String(255), nullable=False, default="file")
+    size = db.Column(db.BigInteger)
+    kind = db.Column(db.String(16), nullable=False, default="file")
+    content_type = db.Column(db.String(128), nullable=False, default="application/octet-stream")
+    key = db.Column(db.String(512))
+    upload_id = db.Column(db.String(512))
+    created_at = db.Column(db.DateTime, nullable=False, default=_now)
+
+    def to_dict(self) -> dict:
+        return {"id": self.id, "status": self.status, "name": self.name, "size": self.size,
+                "kind": self.kind}
+
+
 class ForgePost(db.Model):
     """A channel message. `parent_id` set = a comment under a video post."""
     __tablename__ = "forge_posts"
@@ -105,9 +146,11 @@ class ForgePost(db.Model):
     deleted_at = db.Column(db.DateTime)
     deleted_by = db.Column(db.Integer)
     edited_at = db.Column(db.DateTime, index=True)
+    file_id = db.Column(db.Integer, db.ForeignKey("forge_files.id"))
 
     author = db.relationship(User, foreign_keys=[author_id], lazy="joined")
     video = db.relationship(ForgeVideo, lazy="joined")
+    file = db.relationship(ForgeFile, lazy="joined")
 
 
 class ForgeRead(db.Model):
@@ -125,6 +168,7 @@ class ForgeRead(db.Model):
 _ADDED_COLUMNS = (
     ("forge_videos", "strip_audio", "strip_audio BOOLEAN NOT NULL DEFAULT 0"),
     ("forge_posts", "edited_at", "edited_at DATETIME"),
+    ("forge_posts", "file_id", "file_id INTEGER"),
 )
 
 
@@ -252,6 +296,7 @@ def _post_dict(post: ForgePost, viewer) -> dict:
         "deleted": deleted,
         "created_at": post.created_at.replace(tzinfo=timezone.utc).isoformat(),
         "video": None if (deleted or post.video is None) else post.video.to_dict(),
+        "file": None if (deleted or post.file is None) else post.file.to_dict(),
         "can_delete": (not deleted) and can_delete(viewer, post),
         "can_edit": can_edit(viewer, post),
         "edited": (not deleted) and post.edited_at is not None,
@@ -294,18 +339,18 @@ def channel_seasons(channel_id: int) -> list[str]:
 
 
 def add_post(channel_id: int, author, body: str, parent_id: int | None = None,
-             video_id: int | None = None) -> ForgePost:
+             video_id: int | None = None, file_id: int | None = None) -> ForgePost:
     body = (body or "").strip()
     if len(body) > MAX_BODY_CHARS:
         raise ValueError(f"Messages are limited to {MAX_BODY_CHARS} characters.")
-    if not body and video_id is None:
+    if not body and video_id is None and file_id is None:
         raise ValueError("Type a message first.")
     if parent_id is not None:
         parent = db.session.get(ForgePost, parent_id)
         if parent is None or parent.channel_id != channel_id or parent.parent_id is not None:
             raise ValueError("That post can't be replied to.")
     post = ForgePost(channel_id=channel_id, author_id=author.id, body=body,
-                     parent_id=parent_id, video_id=video_id)
+                     parent_id=parent_id, video_id=video_id, file_id=file_id)
     db.session.add(post)
     db.session.commit()
     mark_read(author.id, channel_id, post.id)
@@ -316,7 +361,7 @@ def edit_post(post: ForgePost, body: str) -> ForgePost:
     body = (body or "").strip()
     if len(body) > MAX_BODY_CHARS:
         raise ValueError(f"Messages are limited to {MAX_BODY_CHARS} characters.")
-    if not body and post.video_id is None:
+    if not body and post.video_id is None and post.file_id is None:
         raise ValueError("A message can't be empty -- delete it instead.")
     if body != post.body:
         post.body = body
@@ -389,4 +434,22 @@ def video_states(channel_id: int, ids_csv: str) -> dict[str, dict]:
 def set_video(video: ForgeVideo, **fields) -> None:
     for k, v in fields.items():
         setattr(video, k, v)
+    db.session.commit()
+
+
+# --- files ---
+
+def create_file(channel_id: int, uploader, name: str, size: int) -> ForgeFile:
+    name = (name or "file").strip()[:255] or "file"
+    kind, content_type = file_kind(name)
+    f = ForgeFile(channel_id=channel_id, uploader_id=uploader.id, name=name, size=size,
+                  kind=kind, content_type=content_type, status="uploading")
+    db.session.add(f)
+    db.session.commit()
+    return f
+
+
+def set_file(f: ForgeFile, **fields) -> None:
+    for k, v in fields.items():
+        setattr(f, k, v)
     db.session.commit()

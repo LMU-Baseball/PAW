@@ -56,6 +56,7 @@ def index():
             "uploads_enabled": S.configured(),
             "season": season_label_for(F._now().date().isoformat()),
             "max_bytes": F.MAX_UPLOAD_BYTES,
+            "max_file_bytes": F.MAX_FILE_BYTES,
             "max_duration": F.MAX_DURATION_SEC,
             "ask_player_type": F.needs_player_type(current_user),
         })
@@ -236,3 +237,80 @@ def thumb(video_id):
     if not video.thumb_key:
         abort(404)
     return redirect(S.view_url(video.thumb_key, "image/jpeg"))
+
+
+# --- photos, PDFs and other files: same direct-to-S3 handshake, no processing ---
+
+@forge_bp.route("/api/channels/<int:channel_id>/files", methods=["POST"])
+@limiter.limit("60 per hour")
+def api_start_file(channel_id):
+    channel = _channel_or_404(channel_id)
+    if not F.can_upload(current_user, channel):
+        abort(403)
+    if not S.configured():
+        return _json_error("File uploads aren't set up yet.", 503)
+    data = _payload()
+    size = int(data.get("size") or 0)
+    if size <= 0:
+        return _json_error("That file is empty.")
+    if size > F.MAX_FILE_BYTES:
+        return _json_error("Files can be up to 500 MB.")
+    f = F.create_file(channel.id, current_user, data.get("name", ""), size)
+    key = S.file_key(channel.id, f.id, f.name)
+    try:
+        upload_id, urls = S.start_multipart(key, f.content_type, size)
+    except Exception:
+        log.exception("forge: couldn't start upload for file %s", f.id)
+        F.set_file(f, status="failed")
+        return _json_error("Couldn't start the upload. Try again in a minute.", 502)
+    F.set_file(f, key=key, upload_id=upload_id)
+    return jsonify({"file_id": f.id, "part_size": S.PART_SIZE, "urls": urls}), 201
+
+
+def _own_file_upload_or_404(file_id):
+    f = db.session.get(F.ForgeFile, file_id)
+    if f is None or f.status != "uploading" or f.uploader_id != current_user.id:
+        abort(404)
+    return f
+
+
+@forge_bp.route("/api/files/<int:file_id>/complete", methods=["POST"])
+def api_complete_file(file_id):
+    f = _own_file_upload_or_404(file_id)
+    data = _payload()
+    parts = data.get("parts") or []
+    if len(parts) != S.part_count(f.size):
+        return _json_error("The upload is missing pieces -- try again.")
+    try:
+        S.complete_multipart(f.key, f.upload_id, parts)
+    except Exception:
+        log.exception("forge: couldn't complete upload for file %s", f.id)
+        return _json_error("Couldn't finish the upload. Try again.", 502)
+    F.set_file(f, status="ready", upload_id=None)
+    post = F.add_post(f.channel_id, current_user, data.get("note", ""), file_id=f.id)
+    return jsonify({"post": F._post_dict(post, current_user)}), 201
+
+
+@forge_bp.route("/api/files/<int:file_id>/abort", methods=["POST"])
+def api_abort_file(file_id):
+    f = _own_file_upload_or_404(file_id)
+    try:
+        S.abort_multipart(f.key, f.upload_id)
+    except Exception:
+        log.warning("forge: abort failed for file %s", f.id, exc_info=True)
+    F.set_file(f, status="failed", upload_id=None)
+    return jsonify({"ok": True})
+
+
+@forge_bp.route("/file/<int:file_id>")
+def view_file(file_id):
+    f = db.session.get(F.ForgeFile, file_id)
+    if f is None or f.status != "ready":
+        abort(404)
+    _channel_or_404(f.channel_id)
+    post = F.ForgePost.query.filter_by(file_id=f.id).first()
+    if post is None or post.deleted_at is not None:
+        abort(404)
+    inline = f.kind in ("image", "pdf") and not request.args.get("download")
+    return redirect(S.view_url(f.key, f.content_type,
+                               S.disposition("inline" if inline else "attachment", f.name)))

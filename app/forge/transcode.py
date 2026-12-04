@@ -133,7 +133,16 @@ def expire_stale_uploads() -> int:
             except Exception:
                 log.warning("forge: abort failed for stale video %s", v.id, exc_info=True)
         F.set_video(v, status="failed", error="upload never finished", upload_id=None)
-    return len(stale)
+    stale_files = F.ForgeFile.query.filter(F.ForgeFile.status == "uploading",
+                                           F.ForgeFile.created_at < cutoff).all()
+    for f in stale_files:
+        if f.upload_id and f.key:
+            try:
+                S.abort_multipart(f.key, f.upload_id)
+            except Exception:
+                log.warning("forge: abort failed for stale file %s", f.id, exc_info=True)
+        F.set_file(f, status="failed", upload_id=None)
+    return len(stale) + len(stale_files)
 
 
 def reset_interrupted() -> int:
