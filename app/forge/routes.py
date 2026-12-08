@@ -59,6 +59,7 @@ def index():
             "max_file_bytes": F.MAX_FILE_BYTES,
             "max_duration": F.MAX_DURATION_SEC,
             "ask_player_type": F.needs_player_type(current_user),
+            "emojis": F.EMOJIS,
         })
 
 
@@ -140,6 +141,20 @@ def api_delete_post(post_id):
         abort(403)
     F.delete_post(post, current_user)
     return jsonify({"ok": True})
+
+
+@forge_bp.route("/api/posts/<int:post_id>/reactions", methods=["POST"])
+@limiter.limit("120 per minute")
+def api_toggle_reaction(post_id):
+    post = db.session.get(F.ForgePost, post_id)
+    if post is None or post.deleted_at is not None:
+        abort(404)
+    _channel_or_404(post.channel_id)
+    try:
+        F.toggle_reaction(post, current_user, _payload().get("emoji", ""))
+    except ValueError as e:
+        return _json_error(str(e))
+    return jsonify({"post": F._post_dict(post, current_user)})
 
 
 @forge_bp.route("/api/channels/<int:channel_id>/read", methods=["POST"])

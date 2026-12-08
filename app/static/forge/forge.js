@@ -28,6 +28,96 @@
       });
   }
 
+  // ---------- emoji picker ----------
+  // One floating picker on <body>, outside the feed, so a poll re-rendering
+  // the feed doesn't close it mid-pick.
+  let picker = null;
+
+  function closePicker() {
+    if (!picker) return;
+    picker.remove();
+    picker = null;
+    document.removeEventListener("pointerdown", onOutside, true);
+    document.removeEventListener("keydown", onPickerKey, true);
+  }
+
+  function onOutside(e) {
+    if (picker && !picker.contains(e.target) && !(picker.anchor && picker.anchor.contains(e.target))) closePicker();
+  }
+
+  function onPickerKey(e) {
+    if (e.key === "Escape") { e.preventDefault(); closePicker(); }
+  }
+
+  function openPicker(anchor, onPick) {
+    const reopen = picker && picker.anchor === anchor;
+    closePicker();
+    if (reopen) return;
+    picker = el("div", "forge-picker");
+    picker.anchor = anchor;
+    picker.setAttribute("role", "dialog");
+    picker.setAttribute("aria-label", "Pick an emoji");
+    for (const emoji of cfg.emojis) {
+      const b = el("button", null, emoji);
+      b.type = "button";
+      b.addEventListener("click", () => { closePicker(); onPick(emoji); });
+      picker.appendChild(b);
+    }
+    document.body.appendChild(picker);
+    const r = anchor.getBoundingClientRect();
+    const w = picker.offsetWidth, h = picker.offsetHeight;
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
+    const below = r.bottom + 4 + h <= window.innerHeight - 8;
+    picker.style.left = `${left}px`;
+    picker.style.top = `${below ? r.bottom + 4 : Math.max(8, r.top - h - 4)}px`;
+    document.addEventListener("pointerdown", onOutside, true);
+    document.addEventListener("keydown", onPickerKey, true);
+  }
+
+  // A smiley button that drops the picked emoji into `ta` at the cursor.
+  function emojiButton(ta) {
+    const b = el("button", "forge-emoji-btn", "🙂");
+    b.type = "button";
+    b.title = "Add an emoji";
+    b.setAttribute("aria-label", "Add an emoji");
+    b.addEventListener("click", () => openPicker(b, (emoji) => {
+      const start = ta.selectionStart ?? ta.value.length;
+      const end = ta.selectionEnd ?? ta.value.length;
+      ta.setRangeText(emoji, start, end, "end");
+      ta.dispatchEvent(new Event("input", { bubbles: true }));
+      ta.focus();
+    }));
+    return b;
+  }
+
+  function react(postId, emoji) {
+    api(`/forge/api/posts/${postId}/reactions`, { method: "POST", body: { emoji } })
+      .then((d) => { addPosts([d.post]); renderFeed(); })
+      .catch((e) => alertNote(e.message));
+  }
+
+  function reactionsRow(post) {
+    const row = el("div", "fr");
+    if (post.deleted || !post.reactions || !post.reactions.length) return row;
+    for (const r of post.reactions) {
+      const chip = el("button", "fr-chip" + (r.mine ? " mine" : ""));
+      chip.type = "button";
+      chip.title = `${r.names.join(", ")} reacted with ${r.emoji}`;
+      chip.setAttribute("aria-pressed", r.mine ? "true" : "false");
+      chip.appendChild(el("span", "e", r.emoji));
+      chip.appendChild(el("span", "n", String(r.count)));
+      chip.addEventListener("click", () => react(post.id, r.emoji));
+      row.appendChild(chip);
+    }
+    const add = el("button", "fr-chip fr-add", "+");
+    add.type = "button";
+    add.title = "Add a reaction";
+    add.setAttribute("aria-label", "Add a reaction");
+    add.addEventListener("click", () => openPicker(add, (emoji) => react(post.id, emoji)));
+    row.appendChild(add);
+    return row;
+  }
+
   // ---------- channel list ----------
   function renderChannels() {
     const list = $("forge-list");
@@ -130,6 +220,12 @@
     meta.appendChild(document.createTextNode(fmtTime(post.created_at, refIso)));
     if (post.edited) meta.appendChild(el("span", "fp-edited", "(edited)"));
     const editing = state.editing && state.editing.id === post.id;
+    if (!post.deleted) {
+      const rb = el("button", "fp-del fp-react", "React");
+      rb.type = "button";
+      rb.addEventListener("click", () => openPicker(rb, (emoji) => react(post.id, emoji)));
+      meta.appendChild(rb);
+    }
     if (post.can_edit && !editing) {
       const ed = el("button", "fp-del", "Edit");
       ed.type = "button";
@@ -181,6 +277,7 @@
       if (e.key === "Escape") { e.preventDefault(); stop(); }
     });
     box.appendChild(ta);
+    box.appendChild(emojiButton(ta));
     box.appendChild(save);
     box.appendChild(cancel);
     return box;
@@ -311,8 +408,13 @@
         }
       }
       if (post.file) body.appendChild(fileBlock(post.file));
+      body.appendChild(reactionsRow(post));
       const thread = el("div", "fc");
-      for (const c of kids.get(post.id) || []) thread.appendChild(postNode(c, post.video ? getVideo : null, post.created_at).row);
+      for (const c of kids.get(post.id) || []) {
+        const kid = postNode(c, post.video ? getVideo : null, post.created_at);
+        kid.body.appendChild(reactionsRow(c));
+        thread.appendChild(kid.row);
+      }
       if (!post.deleted) {
         const reply = el("button", "fc-reply", "Reply");
         reply.type = "button";
@@ -357,6 +459,7 @@
       send.addEventListener("click", go);
       ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); go(); } });
       box.appendChild(ta);
+      box.appendChild(emojiButton(ta));
       box.appendChild(send);
       body.querySelector(":scope > .fc").appendChild(box);
     }
@@ -385,6 +488,7 @@
   }
 
   function openChannel(id) {
+    closePicker();
     state.channel = { id };
     state.posts = new Map();
     state.videoEls = new Map();
@@ -669,6 +773,8 @@
 
   // ---------- wiring ----------
   renderAsk();
+  $("forge-text").after(emojiButton($("forge-text")));
+  $("forge-feed").addEventListener("scroll", closePicker, { passive: true });
   $("forge-search").addEventListener("input", (e) => { state.filter = e.target.value; renderChannels(); });
   $("forge-send").addEventListener("click", sendMessage);
   $("forge-text").addEventListener("keydown", (e) => {

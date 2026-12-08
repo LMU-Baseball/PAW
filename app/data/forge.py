@@ -32,6 +32,18 @@ STALE_UPLOAD_HOURS = 24
 
 VIDEO_STATUSES = ("uploading", "queued", "processing", "ready", "failed")
 
+# The emoji offered in the composer's picker and as reactions. Reactions are
+# limited to this list so a reaction is always one recognisable emoji, never
+# arbitrary text.
+EMOJIS = (
+    "👍", "❤️", "🔥", "💪", "😂", "👀",
+    "🎯", "⚾", "💯", "👏", "🙌", "😮",
+    "😬", "🤔", "✅", "❌", "🚀", "🐐",
+    "😤", "🥶", "😎", "🙏", "👊", "🤝",
+    "📈", "📉", "⚡", "🧠", "😊", "😅",
+    "😢", "😡", "🤷", "👎", "🎉", "🏆",
+)
+
 # A coach-only channel for trying uploads without touching a real pitcher's
 # history. Channels made before accounts owned them were keyed by normalized
 # roster name (a-z0-9 only), so neither special key can collide with those.
@@ -147,10 +159,28 @@ class ForgePost(db.Model):
     deleted_by = db.Column(db.Integer)
     edited_at = db.Column(db.DateTime, index=True)
     file_id = db.Column(db.Integer, db.ForeignKey("forge_files.id"))
+    # Bumped whenever a reaction is added or removed, so polling clients pick
+    # up the change the same way they pick up an edit.
+    reacted_at = db.Column(db.DateTime, index=True)
 
     author = db.relationship(User, foreign_keys=[author_id], lazy="joined")
     video = db.relationship(ForgeVideo, lazy="joined")
     file = db.relationship(ForgeFile, lazy="joined")
+
+
+class ForgeReaction(db.Model):
+    """One person's emoji reaction to a post; reacting again with the same
+    emoji takes it back."""
+    __tablename__ = "forge_reactions"
+    __table_args__ = (db.UniqueConstraint("post_id", "user_id", "emoji"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    post_id = db.Column(db.Integer, db.ForeignKey("forge_posts.id"), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+    emoji = db.Column(db.String(32), nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=_now)
+
+    user = db.relationship(User, lazy="joined")
 
 
 class ForgeRead(db.Model):
@@ -169,6 +199,7 @@ _ADDED_COLUMNS = (
     ("forge_videos", "strip_audio", "strip_audio BOOLEAN NOT NULL DEFAULT 0"),
     ("forge_posts", "edited_at", "edited_at DATETIME"),
     ("forge_posts", "file_id", "file_id INTEGER"),
+    ("forge_posts", "reacted_at", "reacted_at DATETIME"),
 )
 
 
@@ -284,8 +315,42 @@ def channels_for(viewer) -> list[dict]:
 
 # --- posts ---
 
-def _post_dict(post: ForgePost, viewer) -> dict:
+def reactions_for(post_ids: list[int], viewer) -> dict[int, list[dict]]:
+    """Each post's reactions grouped by emoji, in the order each emoji was
+    first used: [{emoji, count, mine, names}]."""
+    if not post_ids:
+        return {}
+    rows = (ForgeReaction.query.filter(ForgeReaction.post_id.in_(post_ids))
+            .order_by(ForgeReaction.id).all())
+    out: dict[int, dict[str, dict]] = {}
+    for r in rows:
+        group = out.setdefault(r.post_id, {}).setdefault(
+            r.emoji, {"emoji": r.emoji, "count": 0, "mine": False, "names": []})
+        group["count"] += 1
+        group["names"].append(r.user.name if r.user else "Unknown")
+        if r.user_id == viewer.id:
+            group["mine"] = True
+    return {pid: list(groups.values()) for pid, groups in out.items()}
+
+
+def toggle_reaction(post: ForgePost, user, emoji: str) -> None:
+    if emoji not in EMOJIS:
+        raise ValueError("That reaction isn't available.")
+    if post.deleted_at is not None:
+        raise ValueError("That message was deleted.")
+    existing = ForgeReaction.query.filter_by(post_id=post.id, user_id=user.id, emoji=emoji).first()
+    if existing is None:
+        db.session.add(ForgeReaction(post_id=post.id, user_id=user.id, emoji=emoji))
+    else:
+        db.session.delete(existing)
+    post.reacted_at = _now()
+    db.session.commit()
+
+
+def _post_dict(post: ForgePost, viewer, reactions: dict[int, list[dict]] | None = None) -> dict:
     deleted = post.deleted_at is not None
+    if reactions is None:
+        reactions = reactions_for([post.id], viewer)
     return {
         "id": post.id,
         "parent_id": post.parent_id,
@@ -300,7 +365,13 @@ def _post_dict(post: ForgePost, viewer) -> dict:
         "can_delete": (not deleted) and can_delete(viewer, post),
         "can_edit": can_edit(viewer, post),
         "edited": (not deleted) and post.edited_at is not None,
+        "reactions": [] if deleted else reactions.get(post.id, []),
     }
+
+
+def _post_dicts(posts: list[ForgePost], viewer) -> list[dict]:
+    reactions = reactions_for([p.id for p in posts], viewer)
+    return [_post_dict(p, viewer, reactions) for p in posts]
 
 
 def list_posts(channel_id: int, viewer, season: str | None = None,
@@ -309,14 +380,15 @@ def list_posts(channel_id: int, viewer, season: str | None = None,
     `parent_id`). `season` limits top-level posts to that academic year, and
     their comments come along whenever they were written. `after_id` (polling)
     returns everything newer than the client's last post, season aside, plus
-    any older post edited or deleted since the client's last poll (`since`)."""
+    any older post edited, deleted or reacted to since the client's last poll
+    (`since`)."""
     base = ForgePost.query.filter(ForgePost.channel_id == channel_id)
     if after_id:
         changed = ForgePost.id > after_id
         if since is not None:
-            changed = or_(changed, ForgePost.edited_at >= since, ForgePost.deleted_at >= since)
-        return [_post_dict(p, viewer) for p in
-                base.filter(changed).order_by(ForgePost.id).all()]
+            changed = or_(changed, ForgePost.edited_at >= since, ForgePost.deleted_at >= since,
+                          ForgePost.reacted_at >= since)
+        return _post_dicts(base.filter(changed).order_by(ForgePost.id).all(), viewer)
     top = base.filter(ForgePost.parent_id.is_(None))
     if season:
         start, end = season_bounds(season)
@@ -327,7 +399,7 @@ def list_posts(channel_id: int, viewer, season: str | None = None,
     comments = (base.filter(ForgePost.parent_id.in_(ids)).order_by(ForgePost.id).all()
                 if ids else [])
     posts = sorted(top_posts + comments, key=lambda p: p.id)
-    return [_post_dict(p, viewer) for p in posts]
+    return _post_dicts(posts, viewer)
 
 
 def channel_seasons(channel_id: int) -> list[str]:

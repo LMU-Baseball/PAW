@@ -848,3 +848,87 @@ def test_page_has_one_upload_button_for_any_file(app):
     page = Client(app, "a@lmu.edu").c.get("/forge/").data
     assert b">Upload</button>" in page and b'id="forge-file" multiple hidden' in page
     assert b"accept=" not in page and b"forge-file-btn" not in page
+
+
+# --- reactions ---
+
+def test_reacting_twice_with_the_same_emoji_takes_it_back(app):
+    a, b = Client(app, "a@lmu.edu"), Client(app, "b@lmu.edu")
+    chan = _chan(app, "a@lmu.edu")
+    p = _say(a, chan, "new grip today")
+    thumbs, fire = F.EMOJIS[0], F.EMOJIS[2]
+    a.post(f"/forge/api/posts/{p['id']}/reactions", {"emoji": thumbs})
+    r = b.post(f"/forge/api/posts/{p['id']}/reactions", {"emoji": thumbs})
+    b.post(f"/forge/api/posts/{p['id']}/reactions", {"emoji": fire})
+    assert r.status_code == 200
+    seen = b.get(f"/forge/api/channels/{chan}/posts").json["posts"][0]["reactions"]
+    assert [(x["emoji"], x["count"], x["mine"], x["names"]) for x in seen] == [
+        (thumbs, 2, True, [PITCHER_A, PITCHER_B]), (fire, 1, True, [PITCHER_B])]
+    r = b.post(f"/forge/api/posts/{p['id']}/reactions", {"emoji": thumbs})
+    assert [(x["emoji"], x["count"], x["mine"]) for x in r.json["post"]["reactions"]] == [
+        (thumbs, 1, False), (fire, 1, True)]
+
+
+def test_reactions_reach_other_viewers_on_next_poll(app):
+    a, coach = Client(app, "a@lmu.edu"), Client(app, "coach@lmu.edu")
+    chan = _chan(app, "a@lmu.edu")
+    p = _say(a, chan, "bullpen 12/8")
+    first = a.get(f"/forge/api/channels/{chan}/posts").json
+    coach.post(f"/forge/api/posts/{p['id']}/reactions", {"emoji": F.EMOJIS[0]})
+    poll = a.get(f"/forge/api/channels/{chan}/posts?after={p['id']}&since={first['now']}").json
+    assert [(x["id"], x["reactions"][0]["names"]) for x in poll["posts"]] == [(p["id"], ["Sean Coach"])]
+
+
+def test_reactions_dont_count_as_unread(app):
+    a, coach = Client(app, "a@lmu.edu"), Client(app, "coach@lmu.edu")
+    chan = _chan(app, "a@lmu.edu")
+    p = _say(a, chan, "hi coach")
+    coach.post(f"/forge/api/posts/{p['id']}/reactions", {"emoji": F.EMOJIS[0]})
+    badges = {c["id"]: c["unread"] for c in a.get("/forge/api/channels").json["channels"]}
+    assert badges[chan] == 0
+
+
+def test_reaction_must_be_from_the_picker_and_post_not_deleted(app):
+    a, b = Client(app, "a@lmu.edu"), Client(app, "b@lmu.edu")
+    chan = _chan(app, "a@lmu.edu")
+    p = _say(a, chan, "hello")
+    assert b.post(f"/forge/api/posts/{p['id']}/reactions", {"emoji": "lol"}).status_code == 400
+    assert b.post(f"/forge/api/posts/{p['id']}/reactions", {}).status_code == 400
+    a.delete(f"/forge/api/posts/{p['id']}")
+    assert b.post(f"/forge/api/posts/{p['id']}/reactions",
+                  {"emoji": F.EMOJIS[0]}).status_code == 404
+
+
+def test_players_cant_react_in_the_coach_test_channel(app):
+    coach, a = Client(app, "coach@lmu.edu"), Client(app, "a@lmu.edu")
+    with app.app_context():
+        sandbox = F.sandbox_channel().id
+    p = _say(coach, sandbox, "trying uploads")
+    assert a.post(f"/forge/api/posts/{p['id']}/reactions",
+                  {"emoji": F.EMOJIS[0]}).status_code == 404
+
+
+def test_forge_page_sends_the_emoji_list(app):
+    assert Client(app, "a@lmu.edu").cfg["emojis"] == list(F.EMOJIS)
+
+
+def test_ensure_columns_adds_reacted_at_to_existing_table_with_rows(tmp_path):
+    from sqlalchemy import create_engine, text
+    engine = create_engine("sqlite:///" + str(tmp_path / "legacy.db").replace("\\", "/"))
+    with engine.begin() as conn:
+        conn.execute(text("CREATE TABLE forge_posts (id INTEGER PRIMARY KEY, body TEXT)"))
+        conn.execute(text("INSERT INTO forge_posts (id, body) VALUES (9, 'hi')"))
+    F.ensure_columns(engine)
+    F.ensure_columns(engine)
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT id, body, reacted_at FROM forge_posts")).all() == [
+            (9, "hi", None)]
+    engine.dispose()
+
+
+def test_pitching_hub_cards_in_coaches_order(app):
+    html = Client(app, "a@lmu.edu").get("/pitching").data.decode()
+    titles = ["Built on the Bluff", "Velo Board", "All Things Process", "Player Dashboard",
+              "Bullpen Dashboard", "Game Log", "Postgame Reports", "Bullpen Reports", "The Forge"]
+    positions = [html.index(t) for t in titles]
+    assert positions == sorted(positions)
