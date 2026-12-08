@@ -77,6 +77,30 @@
   .forge-claim .err { color: var(--crimson); font-size: 13px; margin-top: 6px; }
   .ts { color: var(--blue); font-weight: 600; cursor: pointer; text-decoration: underline; }
 
+  .fr { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .fr:empty { display: none; }
+  .fr-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; min-height: 26px;
+             border: 1px solid #e2e2e2; border-radius: 13px; background: #f6f6f6; cursor: pointer;
+             font-size: 14px; line-height: 1; color: #444; }
+  .fr-chip:hover { border-color: #bbb; background: #eee; }
+  .fr-chip .n { font-size: 12px; font-weight: 700; }
+  .fr-chip.mine { background: #e8f3f8; border-color: var(--blue); color: var(--blue-dark); }
+  .fr-add { color: #888; font-weight: 700; padding: 2px 10px; }
+  .forge-picker { position: fixed; z-index: 1000; display: grid; grid-template-columns: repeat(8, 36px);
+                  gap: 2px; padding: 8px; background: #fff; border: 1px solid #ddd;
+                  border-radius: var(--radius); box-shadow: 0 6px 24px rgba(0, 0, 0, .18); }
+  .forge-picker button { width: 36px; height: 36px; border: none; background: none; border-radius: 6px;
+                         font-size: 22px; line-height: 1; cursor: pointer; padding: 0; }
+  .forge-picker button:hover, .forge-picker button:focus-visible { background: #f0f0f0; outline: none; }
+  .forge-emoji-btn { flex: 0 0 auto; width: 44px; height: 44px; border: 1px solid #ccc; background: #fff;
+                     border-radius: var(--radius); font-size: 20px; line-height: 1; cursor: pointer;
+                     padding: 0; }
+  .forge-emoji-btn:hover { background: #f4f4f4; }
+  @media (max-width: 720px) {
+    .forge-picker { grid-template-columns: repeat(6, 40px); }
+    .forge-picker button { width: 40px; height: 40px; }
+  }
+
   .fv { margin-top: 8px; max-width: 560px; }
   .fv video { width: 100%; max-height: 70vh; background: #000; border-radius: var(--radius); }
   .fv-status { background: #f4f4f4; border-radius: var(--radius); padding: 22px; color: #666;
