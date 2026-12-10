@@ -44,6 +44,8 @@ For a new game or scrimmage (about 10 minutes of hands-on time, plus cutting):
        <same video/csv/game/anchor options> --out-dir "D:\PAW-clips\<game>_<angle>"
    ```
    ~290 pitches per angle. Clips run 3s before release to 4s after.
+   Caught-stealing pitches include an additional 3 seconds after the normal
+   clip window so the throw and play have more room to finish.
    Flagged pitches are ones past a non-seamless handoff, or whose window
    runs off the end of a file (a pitch right at a file boundary gets a
    shortened clip).

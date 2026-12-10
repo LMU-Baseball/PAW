@@ -285,6 +285,11 @@ def cut_clip(video_path: str, center: float, pad_before: float, pad_after: float
     subprocess.run(cmd, check=True, capture_output=True)
 
 
+def _event_pad_after(play_result, pad_after: float) -> float:
+    """Give caught-stealing clips three extra seconds after the pitch."""
+    return pad_after + 3.0 if play_result == "CaughtStealing" else pad_after
+
+
 def generate_clips(video_dir: str, angle_prefix: str, csv_path: str, game_id: str,
                    anchors_path: str, out_dir: str, pad_before: float = 2.0,
                    pad_after: float = 3.0, gap_pad_before: float = 8.0,
@@ -307,7 +312,8 @@ def generate_clips(video_dir: str, angle_prefix: str, csv_path: str, game_id: st
     or it's in the first segment of the recording) -- that list is the
     actual analogue of "flag a couple errors" from the old process:
     review those, trust the rest by default. Flagged pitches get the
-    wider `gap_pad_*` padding automatically as a safety margin.
+    wider `gap_pad_*` padding automatically as a safety margin. Caught-stealing
+    plays get three additional seconds after the normal clip window.
 
     Returns {"made": int, "flagged": [{"pitch_no": int, "reason": str}, ...],
              "skipped_out_of_range": [PitchNo, ...]}.
@@ -349,6 +355,7 @@ def generate_clips(video_dir: str, angle_prefix: str, csv_path: str, game_id: st
         reason = confidence_flag(nominal, seg_anchors, is_first_segment, gap_threshold)
         center = correctors[seg.filename](nominal) if seg.filename in correctors else nominal
         pb, pa = (gap_pad_before, gap_pad_after) if reason else (pad_before, pad_after)
+        pa = _event_pad_after(r["PlayResult"], pa)
 
         cut_clip(os.path.join(video_dir, seg.filename), center, pb, pa,
                 os.path.join(out_dir, clip_filename(r)))
@@ -479,7 +486,8 @@ def predict_continuous(pitches: pd.DataFrame, timeline: list[TimelineSegment],
                    if lo < s.start <= hi and s.rollover_gap > SEAMLESS_GAP_SECONDS]
             if bad:
                 flag = f"past a non-seamless rollover ({', '.join(bad)})"
-            elif offset < pad_before or offset + pad_after > seg.duration:
+            elif offset < pad_before or offset + _event_pad_after(
+                    r.get("PlayResult"), pad_after) > seg.duration:
                 flag = "clip window crosses a file boundary (clip is cut short)"
         rows.append({"filename": seg.filename if seg else None,
                      "offset": offset, "flag": flag})
@@ -492,8 +500,9 @@ def generate_clips_continuous(video_dir: str, angle_prefix: str, csv_path: str, 
                               pad_after: float = 4.0) -> dict:
     """Cut one clip per pitch from a single anchor for the whole angle. The
     default window (3s before release, 4s after) covers the windup through
-    contact and the first steps out of the box. Same return shape as
-    `generate_clips`."""
+    contact and the first steps out of the box. Caught-stealing plays get
+    three additional seconds after the normal clip window. Same return shape
+    as `generate_clips`."""
     timeline = continuous_timeline(video_dir, angle_prefix)
     df = predict_continuous(_game_pitches(csv_path, game_id), timeline, anchor_file,
                             anchor_time, anchor_pitch_no, pad_before, pad_after)
@@ -504,7 +513,8 @@ def generate_clips_continuous(video_dir: str, angle_prefix: str, csv_path: str, 
             skipped.append(int(r["PitchNo"]))
             continue
         cut_clip(os.path.join(video_dir, r["filename"]), float(r["offset"]),
-                 pad_before, pad_after, os.path.join(out_dir, clip_filename(r)))
+                 pad_before, _event_pad_after(r["PlayResult"], pad_after),
+                 os.path.join(out_dir, clip_filename(r)))
         made += 1
         if r["flag"]:
             flagged.append({"pitch_no": int(r["PitchNo"]), "reason": r["flag"]})
