@@ -1,0 +1,284 @@
+{% extends "base.html" %}
+{% block title %}Account management — The PAW{% endblock %}
+{% macro action(u, name, label, warning) -%}
+  <option value="{{ name }}"
+          data-url="{{ url_for('auth.account_action', user_id=u.id, action=name) }}"
+          data-label="{{ label }}" data-who="{{ u.name }} ({{ u.email }})"
+          data-warning="{{ warning }}">{{ label }}</option>
+{%- endmacro %}
+{% block main_class %} wide{% endblock %}
+{% block content %}
+<style>
+  .acct-wrap { overflow-x: auto; }
+  .acct { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .acct th { text-align: left; font-family: var(--font-display); font-weight: 600;
+    letter-spacing: .5px; text-transform: uppercase; font-size: 15px;
+    border-bottom: 2px solid var(--crimson); padding: 6px 8px; white-space: nowrap; }
+  .acct td { padding: 8px; border-bottom: 1px solid #eee; vertical-align: middle; }
+  .acct tr.off td { color: #999; }
+  .acct td:first-child { white-space: nowrap; }
+  .acct .tag { display: inline-block; font-size: 12px; padding: 1px 7px; border-radius: 10px;
+    background: #eee; color: #555; margin-right: 4px; white-space: nowrap; }
+  .acct .tag.coach { background: var(--crimson); color: #fff; }
+  .acct .tag.off { background: #fdecea; color: #a3271f; }
+  .acct .tag.unconfirmed { background: #fff4e0; color: #8a5a00; }
+  .acct .actions { white-space: nowrap; }
+  .acct .actions button { font-size: 12px; padding: 4px 8px; margin: 2px 0;
+    border: 1px solid #ccc; border-radius: var(--radius); background: #fff; cursor: pointer; }
+  .acct .actions select { font-size: 12px; padding: 4px 6px; margin: 2px 0 2px 4px;
+    border: 1px solid #ccc; border-radius: var(--radius); background: #fff; cursor: pointer;
+    width: auto; font-family: inherit; }
+  .acct .actions button:hover, .acct .actions select:hover { border-color: var(--crimson); color: var(--crimson); }
+  dialog.confirm { border: none; border-radius: var(--radius); padding: 24px;
+    max-width: 420px; width: calc(100% - 32px); box-shadow: 0 8px 30px rgba(0,0,0,.25); }
+  dialog.confirm::backdrop { background: rgba(0,0,0,.45); }
+  dialog.confirm h3 { margin: 0 0 8px; color: var(--crimson); font-size: 26px; }
+  dialog.confirm .who { font-weight: 600; margin: 0 0 6px; }
+  dialog.confirm .warn { font-size: 14px; color: #555; margin: 0 0 14px; }
+  dialog.confirm .check { display: flex; gap: 8px; align-items: flex-start;
+    font-weight: 400; margin: 0 0 18px; cursor: pointer; }
+  dialog.confirm .check input { margin-top: 3px; }
+  dialog.confirm .row { display: flex; justify-content: flex-end; gap: 10px; }
+  dialog.confirm .cancel { background: #fff; color: var(--ink); border: 1px solid #ccc; }
+  dialog.confirm .btn:disabled { background: #c9a0a9; cursor: not-allowed; }
+  #info-form { display: flex; flex-direction: column; gap: 10px; }
+  #info-form h3, #info-form p, #info-form .check { margin: 0; }
+  #info-form .field { display: flex; flex-direction: column; gap: 6px; }
+  #info-form .field-label { font-weight: 600; }
+  #info-form .hint { font-size: 12px; color: #666; }
+  #info-form input[type=text] { width: 100%; box-sizing: border-box; }
+  #info-form .row { margin-top: 6px; }
+</style>
+<div class="card">
+  <h2 style="margin-top: 0;">Account management</h2>
+  <p style="font-size: 14px; color: #555; margin-top: 0;">
+    Every action asks you to confirm first. Players reset their own password with
+    <strong>Forgot your password?</strong> on the sign-in page, or pick <strong>Email reset link</strong>
+    under Edit account. "Reset to golions" is the backup if email isn't working.
+  </p>
+  <input type="search" id="acct-search" placeholder="Search by name or email"
+         aria-label="Search accounts" autocomplete="off"
+         style="width: 100%; max-width: 360px; box-sizing: border-box; margin: 0 0 10px;">
+  <p id="acct-none" style="display: none; font-size: 14px; color: #666;">No accounts match.</p>
+  <div class="acct-wrap">
+  <table class="acct">
+    <thead><tr><th>Name</th><th>Email</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead>
+    <tbody>
+    {% for u in users %}
+      <tr class="{{ '' if u.is_active else 'off' }}" data-search="{{ (u.name ~ ' ' ~ u.email)|lower }}">
+        <td>{{ u.name }}</td>
+        <td>{{ u.email }}</td>
+        <td>
+          <span class="tag {{ 'coach' if u.is_coach else '' }}">{{ u.role }}</span>
+          {% if not u.is_coach and u.player_type %}<span class="tag">{{ {'position': 'position', 'pitcher': 'pitcher', 'both': 'position + pitcher'}[u.player_type] }}</span>{% endif %}
+          {% if not u.is_active %}<span class="tag off">off</span>{% endif %}
+          {% if not u.email_verified %}<span class="tag unconfirmed">unconfirmed</span>{% endif %}
+        </td>
+        <td>{{ (u.last_login_at.strftime('%b ') ~ u.last_login_at.day ~ u.last_login_at.strftime(', %Y')) if u.last_login_at else '—' }}</td>
+        <td class="actions">
+          <button type="button" data-info
+                  data-url="{{ url_for('auth.account_info', user_id=u.id) }}"
+                  data-email="{{ u.email }}" data-name="{{ u.name }}"
+                  data-role="{{ u.role }}" data-self="{{ '1' if u.id == current_user.id else '' }}"
+                  data-type="{{ u.player_type or '' }}">Edit info</button>
+          {% set self_row = u.id == current_user.id %}
+          {% if not self_row or (mail_on and u.is_active) %}
+          <select data-account aria-label="Edit account for {{ u.email }}">
+            <option value="" selected>Edit account</option>
+            {% if mail_on and u.is_active %}{{ action(u, 'send-reset', 'Email reset link', 'Emails them a link to choose a new password.') }}{% endif %}
+            {% if not self_row %}
+              {{ action(u, 'sign-out', 'Log out', 'Ends every login for this account on every device. They can sign right back in.') }}
+              {{ action(u, 'reset-password', 'Reset to golions', 'Sets their password to "golions" and signs them out everywhere. Their current password stops working immediately.') }}
+            {% endif %}
+            {% if not self_row %}
+              {{ action(u, 'delete', 'Delete account', 'Signs them out and blocks this email from signing in or signing up again. Their Forge history is kept. You can undo this under Deleted accounts.') }}
+            {% endif %}
+          </select>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+
+  <h3 style="margin: 28px 0 4px;">Deleted accounts</h3>
+  <p style="font-size: 14px; color: #555; margin: 0 0 10px;">
+    These emails can't sign in or sign up until the "Blocked until" date, when the email frees up
+    for a new sign-up on its own. <strong>Restore account</strong> brings the account back
+    as it was. <strong>Allow new sign-up</strong> lets the email create a brand-new account (the old
+    one can't be restored after that).
+  </p>
+  {% if removed %}
+  <div class="acct-wrap">
+  <table class="acct">
+    <thead><tr><th>Name</th><th>Email</th><th>Deleted</th><th>Blocked until</th><th></th></tr></thead>
+    <tbody>
+    {% for u in removed %}
+      <tr class="off" data-search="{{ (u.name ~ ' ' ~ u.email)|lower }}">
+        <td>{{ u.name }}</td>
+        <td>{{ u.email }}</td>
+        <td>{{ (u.removed_at.strftime('%b ') ~ u.removed_at.day ~ u.removed_at.strftime(', %Y')) if u.removed_at else '—' }}</td>
+        {% set until = u.blocked_until %}
+        <td>{{ (until.strftime('%b ') ~ until.day ~ until.strftime(', %Y')) if until else '—' }}</td>
+        <td class="actions">
+          <button type="button" data-confirm
+                  data-url="{{ url_for('auth.account_action', user_id=u.id, action='restore') }}"
+                  data-label="Restore account" data-who="{{ u.name }} ({{ u.email }})"
+                  data-warning="They can sign in again with their old password, and their Forge channel comes back.">Restore account</button>
+          <button type="button" data-confirm
+                  data-url="{{ url_for('auth.account_action', user_id=u.id, action='release') }}"
+                  data-label="Allow new sign-up" data-who="{{ u.name }} ({{ u.email }})"
+                  data-warning="Lets this email sign up for a brand-new account. The old account can't be restored after this.">Allow new sign-up</button>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p style="font-size: 14px; color: #888;">No deleted accounts.</p>
+  {% endif %}
+</div>
+
+<dialog class="confirm" id="confirm-dlg">
+  <form method="post" id="confirm-form">
+    {{ form.hidden_tag() }}
+    <h3 id="confirm-title"></h3>
+    <p class="who" id="confirm-who"></p>
+    <p class="warn" id="confirm-warn"></p>
+    <label class="check">
+      <input type="checkbox" name="confirm" value="yes" id="confirm-box" required>
+      <span>I confirm I want to perform this action.</span>
+    </label>
+    <div class="row">
+      <button type="button" class="btn cancel" id="confirm-cancel">Cancel</button>
+      <button type="submit" class="btn" id="confirm-go" disabled>Confirm</button>
+    </div>
+  </form>
+</dialog>
+<dialog class="confirm" id="info-dlg">
+  <form method="post" id="info-form">
+    {{ form.hidden_tag() }}
+    <h3>Edit info</h3>
+    <p class="who" id="info-who"></p>
+    <div class="field">
+      <label for="info-name" class="field-label">Name</label>
+      <input type="text" name="name" id="info-name" maxlength="255" autocomplete="off">
+      <span class="hint">First and last</span>
+    </div>
+    <div class="field" id="info-role">
+      <span class="field-label">Role</span>
+      <label class="check"><input type="radio" name="role" value="player" id="role-player">
+        <span>Player</span></label>
+      <label class="check"><input type="radio" name="role" value="coach" id="role-coach">
+        <span>Coach</span></label>
+      <span class="hint" id="role-warn">Coaches can edit data and see every dashboard.</span>
+    </div>
+    <div class="field" id="info-positions">
+      <span class="field-label">Positions</span>
+      <label class="check"><input type="checkbox" name="player_type" value="position" id="pos-position">
+        <span>Position player</span></label>
+      <label class="check"><input type="checkbox" name="player_type" value="pitcher" id="pos-pitcher">
+        <span>Pitcher</span></label>
+    </div>
+    <div class="row">
+      <button type="button" class="btn cancel" id="info-cancel">Cancel</button>
+      <button type="submit" class="btn" id="info-go">Save</button>
+    </div>
+  </form>
+</dialog>
+<script>
+(function () {
+  var search = document.getElementById("acct-search");
+  var none = document.getElementById("acct-none");
+  var rows = document.querySelectorAll("tr[data-search]");
+  search.addEventListener("input", function () {
+    var words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
+    var shown = 0;
+    rows.forEach(function (tr) {
+      var hit = words.every(function (w) { return tr.dataset.search.indexOf(w) !== -1; });
+      tr.style.display = hit ? "" : "none";
+      if (hit) { shown += 1; }
+    });
+    none.style.display = shown ? "none" : "";
+  });
+})();
+</script>
+<script>
+(function () {
+  var dlg = document.getElementById("info-dlg");
+  var name = document.getElementById("info-name");
+  var box = document.getElementById("info-positions");
+  var roleBox = document.getElementById("info-role");
+  var asPlayer = document.getElementById("role-player");
+  var asCoach = document.getElementById("role-coach");
+  var roleWarn = document.getElementById("role-warn");
+  var pos = document.getElementById("pos-position");
+  var pit = document.getElementById("pos-pitcher");
+  var go = document.getElementById("info-go");
+  var wasCoach = false;
+  var sync = function () {
+    var player = asPlayer.checked;
+    box.style.display = player ? "" : "none";
+    pos.disabled = pit.disabled = !player;
+    roleWarn.style.display = asCoach.checked && !wasCoach ? "" : "none";
+    var named = name.value.trim().split(/\s+/).length >= 2;
+    go.disabled = !named || (player && !(pos.checked || pit.checked));
+  };
+  document.querySelectorAll("[data-info]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var t = btn.dataset.type;
+      wasCoach = btn.dataset.role === "coach";
+      document.getElementById("info-form").action = btn.dataset.url;
+      document.getElementById("info-who").textContent = btn.dataset.email;
+      name.value = btn.dataset.name;
+      asPlayer.checked = !wasCoach;
+      asCoach.checked = wasCoach;
+      // Can't change your own role from here (it could lock you out).
+      roleBox.style.display = btn.dataset.self === "1" ? "none" : "";
+      asPlayer.disabled = asCoach.disabled = btn.dataset.self === "1";
+      pos.checked = t === "position" || t === "both";
+      pit.checked = t === "pitcher" || t === "both";
+      sync();
+      dlg.showModal();
+    });
+  });
+  [name, pos, pit, asPlayer, asCoach].forEach(function (el) {
+    el.addEventListener("input", sync);
+    el.addEventListener("change", sync);
+  });
+  document.getElementById("info-cancel").addEventListener("click", function () { dlg.close(); });
+})();
+</script>
+<script>
+(function () {
+  var dlg = document.getElementById("confirm-dlg");
+  var form = document.getElementById("confirm-form");
+  var box = document.getElementById("confirm-box");
+  var go = document.getElementById("confirm-go");
+  var open = function (d) {
+    form.action = d.url;
+    document.getElementById("confirm-title").textContent = d.label + "?";
+    document.getElementById("confirm-who").textContent = d.who;
+    document.getElementById("confirm-warn").textContent = d.warning;
+    go.textContent = d.label;
+    box.checked = false;
+    go.disabled = true;
+    dlg.showModal();
+  };
+  document.querySelectorAll("[data-account]").forEach(function (sel) {
+    sel.addEventListener("change", function () {
+      var opt = sel.options[sel.selectedIndex];
+      sel.value = "";
+      if (opt.value) { open(opt.dataset); }
+    });
+  });
+  document.querySelectorAll("[data-confirm]").forEach(function (btn) {
+    btn.addEventListener("click", function () { open(btn.dataset); });
+  });
+  box.addEventListener("change", function () { go.disabled = !box.checked; });
+  document.getElementById("confirm-cancel").addEventListener("click", function () { dlg.close(); });
+})();
+</script>
+{% endblock %}

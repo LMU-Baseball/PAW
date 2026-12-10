@@ -3,29 +3,9 @@ from dash import dash_table, html
 from dash.dash_table.Format import Format, Scheme, Symbol
 from app.dashboards.process_board.tables import LEADER, MEETS, MISSES, _HEADER
 
-TABLE_ID = "cframe-leaderboard-table"
 _PCT = Format(precision=1, scheme=Scheme.fixed).symbol(Symbol.yes).symbol_suffix("%")
 _DECIMAL = Format(precision=1, scheme=Scheme.fixed)
 _TIME = Format(precision=2, scheme=Scheme.fixed)
-COLS = [
-    ("catcher", "Catcher"), ("pitches", "Pitches"), ("taken", "Taken"),
-    ("called_strike_pct", "Called Strike%"), ("slaa", "SLAA"),
-    ("sl_plus", "SL+"), ("stolen", "Strikes Stolen"), ("lost", "Strikes Lost"),
-]
-
-
-def render(frame):
-    if frame.empty:
-        return html.Div("No catcher pitches match these filters.", style={"padding": "20px", "textAlign": "center"})
-    data = frame.to_dict("records")
-    return dash_table.DataTable(
-        id=TABLE_ID, columns=[{"name": label, "id": key, "type": "numeric" if key != "catcher" else "text"}
-                              for key, label in COLS], data=data, sort_action="native",
-        page_size=25, style_table={"overflowX": "auto"},
-        style_header={"backgroundColor": "#9A0021", "color": "white", "fontWeight": "bold", "textAlign": "center"},
-        style_cell={"padding": "8px", "textAlign": "center", "fontFamily": "Teko, sans-serif", "fontSize": "16px"},
-        style_data_conditional=[{"if": {"row_index": "odd"}, "backgroundColor": "#f4f4f4"}],
-    )
 
 
 _ZONE_DIAGRAM_LABELS = {
@@ -193,18 +173,13 @@ def _leaderboard_table(table_id, columns, rows, players, metrics, sample_key=Non
     )
 
 
-def stealing_table(board):
-    return stealing_leaderboard_table(board, "cframe-stealing-table")
-
-
 def stealing_leaderboard_table(board, table_id):
     from app.data.catcher_framing_page import STEAL_METRICS
 
     shown_metrics = [("cs_pct", "Caught Stealing %", True, "pct"),
                      ("avg_pop", "Avg Pop (s)", False, "time"),
                      ("avg_exchange", "Avg Exchange (s)", False, "time"),
-                     ("avg_throw", "Avg Throw (mph)", True, "decimal"),
-                     ("avg_runner_speed", "Avg Runner Speed (ft/s)", True, "decimal")]
+                     ("avg_throw", "Avg Throw (mph)", True, "decimal")]
     formats = {"pct": _PCT, "time": _TIME, "decimal": _DECIMAL, "count": None}
     columns = [{"name": "Catcher", "id": "catcher", "type": "text"},
                {"name": "SB Attempts", "id": "attempts", "type": "numeric"},
@@ -217,10 +192,8 @@ def stealing_leaderboard_table(board, table_id):
     players = sorted(board["players"], key=lambda r: (r.get("cs_pct") is None, -(r.get("cs_pct") or 0)))
     average = dict(board["average"], caught=None)
     rows = _summary_rows(players, average, board["total"])
-    # Runner speed is contextual (opponents faced), so don't color it as catcher skill.
-    highlights = [m for m in STEAL_METRICS if m[0] != "avg_runner_speed"]
-    sample_by_metric = {key: ("attempts", 1) for key, *_ in highlights}
-    return _leaderboard_table(table_id, columns, rows, players, highlights, sample_by_metric)
+    sample_by_metric = {key: ("attempts", 1) for key, *_ in STEAL_METRICS}
+    return _leaderboard_table(table_id, columns, rows, players, STEAL_METRICS, sample_by_metric)
 
 
 def framing_table(board):
@@ -239,7 +212,7 @@ def framing_table(board):
         {"name": "Taken", "id": "taken", "type": "numeric"},
         {"name": "Called Strike %", "id": "called_strike_pct", "type": "numeric", "format": _PCT},
         {"name": "SLAA", "id": "slaa", "type": "numeric", "format": _DECIMAL},
-        {"name": "SL+", "id": "sl_plus", "type": "numeric", "format": _PCT},
+        {"name": "SL+", "id": "sl_plus", "type": "numeric", "format": _DECIMAL},
         {"name": "Strikes Stolen", "id": "strikes_stolen", "type": "numeric"},
         {"name": "Strikes Lost", "id": "strikes_lost", "type": "numeric"},
         {"name": "Net Strikes", "id": "net_strikes", "type": "numeric"},
@@ -248,7 +221,7 @@ def framing_table(board):
     metrics = [
         ("called_strike_pct", "Called Strike %", True, "pct"),
         ("slaa", "SLAA", True, "decimal"),
-        ("sl_plus", "SL+", True, "pct"),
+        ("sl_plus", "SL+", True, "decimal"),
         ("strikes_stolen", "Strikes Stolen", True, "count"),
         ("strikes_lost", "Strikes Lost", False, "count"),
         ("net_strikes", "Net Strikes", True, "count"),

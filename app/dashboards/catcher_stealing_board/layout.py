@@ -29,7 +29,7 @@ def serve_layout():
                        for n in framing.sort_values("pitches", ascending=False).catcher.tolist()]
     catcher = catcher_options[0]["value"] if catcher_options else None
     return html.Div([
-        shell.header(back_href="/catching", back_label="â† Catching"),
+        shell.header(back_href="/catching", back_label="← Catching"),
         process_header("ALL THINGS PROCESS", "Caught Stealing Leaderboard"),
         html.Div([
             _dropdown("Season", "csboard-season",

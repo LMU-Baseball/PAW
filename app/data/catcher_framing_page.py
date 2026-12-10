@@ -9,14 +9,13 @@ from app.data import catching_caps
 from app.data import video as videodata
 
 STEAL_COLUMNS = ["catcher", "attempts", "caught", "cs_pct", "avg_pop",
-                 "avg_exchange", "avg_throw", "avg_runner_speed", "kind"]
+                 "avg_exchange", "avg_throw", "kind"]
 
 STEAL_METRICS = (
     ("cs_pct", "CS%", True, "pct"),
     ("avg_pop", "Avg Pop (s)", False, "time"),
     ("avg_exchange", "Avg Exchange (s)", False, "time"),
     ("avg_throw", "Avg Throw (mph)", True, "decimal"),
-    ("avg_runner_speed", "Avg Runner Speed (ft/s)", True, "decimal"),
 )
 
 
@@ -32,14 +31,12 @@ def _steal_row(name, pitches):
     pop = _mean(events["pop_time"]) if attempts else None
     exchange = _mean(events["exchange_time"]) if attempts else None
     throw = _mean(events["throw_speed"]) if attempts else None
-    # Runner speed is unavailable in this event data.
     return {
         "catcher": name, "attempts": attempts, "caught": caught,
         "cs_pct": round(100 * caught / attempts, 1) if attempts else None,
         "avg_pop": round(pop, 2) if pop is not None else None,
         "avg_exchange": round(exchange, 2) if exchange is not None else None,
         "avg_throw": round(throw, 1) if throw is not None else None,
-        "avg_runner_speed": None,
         "kind": "catcher",
     }
 
@@ -62,13 +59,12 @@ def stealing_board(frame):
     for key in ("attempts", "caught"):
         if average.get(key) is not None:
             average[key] = round(average[key], 1)
-    for key in ("cs_pct", "avg_pop", "avg_exchange", "avg_throw", "avg_runner_speed"):
+    for key in ("cs_pct", "avg_pop", "avg_exchange", "avg_throw"):
         if average.get(key) is not None:
             average[key] = round(average[key], 1 if key not in {"avg_pop", "avg_exchange"} else 2)
     average.update(catcher="Team Average", kind="team_average")
 
     total_row = _steal_row("LMU Team Total", frame)
-    total_row["avg_runner_speed"] = None
     total_row["kind"] = "team_total"
 
     best = {}
@@ -138,7 +134,8 @@ def caught_stealing_log(frame, catcher):
     except Exception:
         urls = {}
     for angle, url_col in videodata.URL_COL.items():
-        events[url_col] = events["pitch_uid"].map(lambda uid: urls.get(str(uid), {}).get(angle))
+        events[url_col] = events["pitch_uid"].map(
+            lambda uid, angle=angle: urls.get(str(uid), {}).get(angle))
     if "pitcher_throws" in events:
         events["pitcher_side"] = events["pitcher_throws"]
     else:

@@ -4,7 +4,6 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
-from plotly.subplots import make_subplots
 
 from app.dashboards.catching.charts import _zone_frame
 from app.dashboards.catching.charts import _base_axes, _hover_texts
@@ -12,34 +11,6 @@ from app.dashboards.shell import CRIMSON
 from app.data import catching as C
 from app.data import called_strike as CS
 
-
-def zone_breakdown_figure(summary: pd.DataFrame, title: str) -> go.Figure:
-    fig = make_subplots(rows=1, cols=2, subplot_titles=("Called strike rate", "SLAA"),
-                        horizontal_spacing=0.15)
-    if summary.empty:
-        fig.add_annotation(text="No taken pitches for this catcher and filter selection.",
-                           x=0.5, y=0.5, xref="paper", yref="paper", showarrow=False)
-    else:
-        d = summary[summary.zone != "Strike Rate"]
-        labels = d.zone.tolist()
-        n = d.taken.tolist()
-        fig.add_trace(go.Bar(x=labels, y=d.called_strike_pct, name="Called strike %",
-                             marker_color=CRIMSON,
-                             customdata=np.array(n),
-                             hovertemplate="%{x}<br>Called strike rate: %{y:.1f}%<br>Taken pitches: %{customdata}<extra></extra>"),
-                      row=1, col=1)
-        fig.add_trace(go.Bar(x=labels, y=d.slaa, name="SLAA",
-                             marker_color="#444444", customdata=np.array(n),
-                             hovertemplate="%{x}<br>SLAA: %{y:.1f}<br>Taken pitches: %{customdata}<extra></extra>"),
-                      row=1, col=2)
-        fig.update_yaxes(title_text="Called strike %", ticksuffix="%", row=1, col=1)
-        fig.update_yaxes(title_text="Strikes above expected", row=1, col=2, zeroline=True)
-    fig.update_layout(title=title, height=410, margin=dict(l=24, r=24, t=72, b=95),
-                      showlegend=False, paper_bgcolor="rgba(0,0,0,0)",
-                      plot_bgcolor="rgba(255,255,255,.85)",
-                      font=dict(family="Teko, sans-serif"))
-    fig.update_xaxes(tickangle=-25)
-    return fig
 
 X_EDGES = [-40, -13.5, -10, -7.25, 7.25, 10, 13.5, 40]
 Y_EDGES = [-25, -16, -13, -8.75, 8.75, 13, 16, 25]
@@ -88,6 +59,7 @@ def strike_rate_heatmap(frame: pd.DataFrame, title: str) -> go.Figure:
         hoverongaps=False,
     ))
     _zone_frame(fig)
+    taken = frame.iloc[0:0]
     if not frame.empty:
         taken = frame[CS.is_taken(frame)].copy()
         taken = taken[taken.plate_loc_side.notna() & taken.plate_loc_height.notna()]
@@ -108,9 +80,10 @@ def strike_rate_heatmap(frame: pd.DataFrame, title: str) -> go.Figure:
             fig.data[0].text = [[f"{rates[y, x]:.1f}%<br>{counts[y, x]} taken pitches"
                                  if counts[y, x] else "No pitches" for x in range(7)]
                                 for y in range(7)]
-            fig.data[0].hovertemplate="%{text}<extra></extra>"
-            fig.add_trace(go.Scatter(x=[0], y=[0], mode="text", text=["No taken pitches"],
-                                     showlegend=False, hoverinfo="skip", textfont=dict(color="#777")))
+            fig.data[0].hovertemplate = "%{text}<extra></extra>"
+    if taken.empty:
+        fig.add_trace(go.Scatter(x=[0], y=[0], mode="text", text=["No taken pitches"],
+                                 showlegend=False, hoverinfo="skip", textfont=dict(color="#777")))
     fig.update_xaxes(range=[-40, 40], visible=False, constrain="domain")
     fig.update_yaxes(range=[-25, 25], visible=False, constrain="domain", scaleanchor="x", scaleratio=1)
     fig.update_layout(title=title, height=400, margin=dict(l=8, r=20, t=48, b=8),

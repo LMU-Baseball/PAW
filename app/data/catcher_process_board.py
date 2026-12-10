@@ -3,30 +3,13 @@ from __future__ import annotations
 
 import pandas as pd
 
-from app.data import catching as C
 from app.data import catching_caps
 from app.data import process_board as PB
 from app.data.cache import cached
-from app.data.seasons import season_bounds
 from app.db import query_df
 
 CYCLES = PB.CYCLES
 MIN_TAKEN_FOR_LEADER = 50
-MIN_STEAL_ATTEMPTS_FOR_LEADER = 1
-
-# (key, label, higher_is_better, minimum sample column)
-METRICS = (
-    ("strikes_stolen", "Strikes Stolen", True, "taken"),
-    ("strikes_lost", "Strikes Lost", False, "taken"),
-    ("slaa", "SLAA", True, "taken"),
-    ("sl_plus", "SL+", True, "taken"),
-    ("net_strikes", "Net Strikes", True, "taken"),
-    ("lost_pct", "Lost Strike%", False, "taken"),
-    ("cs_pct", "CS%", True, "attempts"),
-    ("avg_pop", "Avg Pop (s)", False, "attempts"),
-    ("avg_exchange", "Avg Exchange (s)", False, "attempts"),
-    ("avg_throw", "Avg Throw (mph)", True, "attempts"),
-)
 
 
 def cycle_bounds(season: str, cycle: str) -> tuple[str, str]:
@@ -119,118 +102,3 @@ def game_series_catalog(frame: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame
     series = series.sort_values("_date", ascending=False).drop(columns="_date").reset_index(drop=True)
     games = games.sort_values(["_date", "game_id"], ascending=[False, False])
     return games[game_cols].reset_index(drop=True), series
-
-
-def strike_locations(season: str, cycle: str, game_types_selected,
-                     catcher: str | None, call_type: str,
-                     batter_side: str = "All") -> pd.DataFrame:
-    """Return located stolen/lost strikes for one catcher or the whole team."""
-    if call_type not in {"Stolen Strike", "Lost Strike"}:
-        return pd.DataFrame()
-    start, end = cycle_bounds(season, cycle)
-    frame = _pitches(start, end)
-    selected = set(game_types_selected or [])
-    if selected and not frame.empty:
-        frame = frame[frame["game_type"].isin(selected)]
-    if batter_side in {"Left", "Right"} and not frame.empty:
-        frame = frame[frame["batter_side"] == batter_side]
-    if catcher and catcher != "LMU Team Total" and not frame.empty:
-        names = frame["catcher_name"].astype("string").str.split().str.join(" ")
-        frame = frame.loc[names == catcher]
-    if frame.empty:
-        return frame
-    if call_type == "Stolen Strike":
-        frame = frame[frame["pitch_call"] == "StrikeCalled"]
-    else:
-        frame = frame[frame["pitch_call"] == "BallCalled"]
-    frame = frame.loc[
-        frame["plate_loc_side"].notna() & frame["plate_loc_height"].notna()
-    ]
-    if frame.empty:
-        return frame
-    located = C.add_framing_cols(frame)
-    return located.loc[
-        (located["CallType"] == call_type)
-        & located["plate_loc_side"].notna()
-        & located["plate_loc_height"].notna()
-    ]
-
-
-def _rate(numerator: int, denominator: int):
-    return round(100.0 * numerator / denominator, 1) if denominator else None
-
-
-def _row(name: str, pitches: pd.DataFrame) -> dict:
-    framing = C.framing_table(pitches)
-    located = pitches
-    if not pitches.empty:
-        located = C.add_framing_cols(pitches)
-        located = located[located["plate_loc_side"].notna()
-                          & located["plate_loc_height"].notna()]
-    slaa = catching_caps.slaa_summary(pitches)
-    stealing = C.caught_stealing_summary(pitches)
-    events = C.caught_stealing_events(pitches)
-    row = {
-        "catcher": name,
-        "pitches": int(len(pitches)),
-        "taken": int(slaa["taken"]),
-        "attempts": int(stealing["attempts"]),
-        "strikes_stolen": int((located["CallType"] == "Stolen Strike").sum()) if not located.empty else 0,
-        "strikes_lost": int((located["CallType"] == "Lost Strike").sum()) if not located.empty else 0,
-        "slaa": float(slaa["slaa"]),
-        "sl_plus": slaa["sl_plus"],
-        "net_strikes": int(framing["net_strikes"]),
-        "lost_pct": framing["steal_pct"],
-        "cs_pct": stealing["cs_pct"],
-        "avg_pop": stealing["avg_pop"],
-        "avg_exchange": None,
-        "avg_throw": None,
-    }
-    if not events.empty:
-        exchanges = events["exchange_time"].dropna()
-        throws = events["throw_speed"].dropna()
-        row["avg_exchange"] = round(float(exchanges.mean()), 2) if not exchanges.empty else None
-        row["avg_throw"] = round(float(throws.mean()), 1) if not throws.empty else None
-    return row
-
-
-def _eligible(row: dict, sample: str) -> bool:
-    if sample == "taken":
-        return row["taken"] >= MIN_TAKEN_FOR_LEADER
-    return row["attempts"] >= MIN_STEAL_ATTEMPTS_FOR_LEADER
-
-
-def board(season: str, cycle: str, game_types_selected=None,
-          batter_side: str = "All") -> dict:
-    start, end = cycle_bounds(season, cycle)
-    frame = _pitches(start, end)
-    selected = set(game_types_selected or [])
-    if selected and not frame.empty:
-        frame = frame[frame["game_type"].isin(selected)]
-    if batter_side in {"Left", "Right"} and not frame.empty:
-        frame = frame[frame["batter_side"] == batter_side]
-
-    rows = []
-    if not frame.empty:
-        names = frame["catcher_name"].astype("string").str.split().str.join(" ")
-        frame = frame.assign(catcher_name=names)
-        for name, pitches in frame.groupby("catcher_name", sort=True):
-            if pd.notna(name) and str(name).strip():
-                rows.append(_row(str(name), pitches))
-
-    total = _row("LMU Team Total", frame) if not frame.empty else {
-        "catcher": "LMU Team Total", "pitches": 0, "taken": 0, "attempts": 0,
-        **{key: None for key, _label, _higher, _sample in METRICS},
-    }
-    total["kind"] = "team_total"
-    for row in rows:
-        row["kind"] = "catcher"
-
-    best = {}
-    for key, _label, higher, sample in METRICS:
-        eligible = [r[key] for r in rows if _eligible(r, sample) and r.get(key) is not None]
-        if eligible:
-            best[key] = max(eligible) if higher else min(eligible)
-    baseline = {key: total.get(key) for key, _label, _higher, _sample in METRICS}
-    return {"total": total, "catchers": rows,
-            "best": best, "baseline": baseline}

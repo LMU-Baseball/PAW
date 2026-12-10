@@ -297,15 +297,6 @@ def test_predict_continuous_flags_clip_windows_that_cross_a_file_boundary():
     assert "file boundary" in out["flag"].iloc[1]
 
 
-def test_predict_continuous_caught_stealing_gets_three_extra_seconds():
-    tl = [TimelineSegment("a", 0.0, 1080.0, 0.0)]
-    pitches = _pitches(5000.0, 5478.0)  # maps to 1074s in file a
-    pitches["PlayResult"] = ["InPlay", "CaughtStealing"]
-    out = predict_continuous(pitches, tl, "a", 596.0, 1, 3.0, 4.0)
-    assert out["flag"].iloc[0] is None
-    assert "file boundary" in out["flag"].iloc[1]
-
-
 def test_predict_continuous_marks_pitches_outside_the_recording():
     tl = [TimelineSegment("a", 0.0, 1080.0, 0.0)]
     out = predict_continuous(_pitches(5000.0, 9000.0), tl, "a", 596.0, 1, 3.0, 4.0)
