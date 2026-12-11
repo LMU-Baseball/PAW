@@ -2,7 +2,8 @@
 admins only per Brad 2026-12-11 -- the coaches on PAW_ACCOUNT_ADMINS): Monday
 7 AM Pacific, a summary of last week -- who signed up (flagging any non-LMU
 email, so a stranger who got hold of a signup code stands out), who was
-removed, who signed in, Forge activity, and the games and bullpens loaded.
+removed, who signed in, Forge activity, pitchers' arm feel from their Built
+on the Bluff day checklists, and the games and bullpens loaded.
 
 Sent by the Forge worker (scripts/forge_transcode.py) next to the digests and
 claimed per week in `paw_weekly_runs` the same way, so it goes out once.
@@ -19,6 +20,9 @@ from sqlalchemy.exc import IntegrityError
 from app.auth.mail import mail_enabled, send_mail
 from app.auth.models import User, _reverify_exempt, is_lmu_email
 from app.data import forge as F
+from app.data import pitching_program
+from app.data.bullpen import pitcher_name
+from app.data.splash_report import DEMO_PLAYER_ID
 from app.data.forge_digest import TZ, _base_url
 from app.extensions import db
 
@@ -114,6 +118,46 @@ def _account_line(u: User) -> str:
     return f"  - {u.name} <{u.email}>, {role}{tail}"
 
 
+def _pitcher_names(player_ids) -> dict[int, str]:
+    """Account names for pitchers with a linked login; anyone else falls back
+    to their Trackman name, then their id."""
+    ids = {int(p) for p in player_ids}
+    names = {u.trackman_id: u.name for u in User.query.filter(User.trackman_id.in_(ids or {0}))}
+    for pid in ids - set(names):
+        try:
+            names[pid] = pitcher_name(pid) or f"Pitcher {pid}"
+        except Exception:
+            names[pid] = f"Pitcher {pid}"
+    return names
+
+
+def health_lines(first: date, last: date) -> list[str]:
+    """Arm feel (1-5) the pitchers logged on Built on the Bluff's day
+    checklists, lowest first. Players tell coaches about a sore arm
+    themselves (Brad, 2026-12-11); this is just the weekly picture."""
+    rows = [r for r in pitching_program.arm_feel_between(first, last)
+            if r["player_id"] != DEMO_PLAYER_ID]
+    if not rows:
+        return ["PLAYER HEALTH: no arm-feel ratings logged this week."]
+    by_player: dict[int, list[dict]] = {}
+    for r in rows:
+        by_player.setdefault(r["player_id"], []).append(r)
+    names = _pitcher_names(by_player)
+    summary = []
+    for pid, logs in by_player.items():
+        low = min(logs, key=lambda r: (r["arm_feel"], r["date"]))
+        avg = sum(r["arm_feel"] for r in logs) / len(logs)
+        summary.append((low["arm_feel"], avg, names[pid], low["date"], len(logs)))
+    summary.sort(key=lambda t: (t[0], t[1], t[2].lower()))
+    lines = [f"PLAYER HEALTH: arm feel (1 = sore, 5 = great), "
+             f"{_plural(len(summary), 'pitcher')} logged"]
+    for low, avg, name, low_date, n in summary:
+        d = date.fromisoformat(low_date)
+        lines.append(f"  - {name}: low {low} ({d:%a} {d.month}/{d.day}), avg {avg:.1f}, "
+                     f"{_plural(n, 'day')}")
+    return lines
+
+
 def compose(slot_local: datetime, counts: dict | None) -> tuple[str, str]:
     start, end = _utc(slot_local - timedelta(days=7)), _utc(slot_local)
     first = (slot_local - timedelta(days=7)).date()
@@ -172,6 +216,9 @@ def compose(slot_local: datetime, counts: dict | None) -> tuple[str, str]:
     if busiest:
         lines.append("  Busiest channels: " + ", ".join(
             f"{channels[cid].name} ({n})" for cid, n in busiest[:BUSIEST_CHANNELS]))
+    lines.append("")
+
+    lines += health_lines(first, last)
     lines.append("")
 
     if counts is None:

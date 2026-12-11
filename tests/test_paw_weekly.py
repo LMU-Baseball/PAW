@@ -201,3 +201,30 @@ def test_account_page_toggle_is_admins_only(app):
     coach.post("/account/paw-weekly", data={"weekly": "y", "save_weekly": "1"})
     with app.app_context():
         assert not W.is_muted(_user("coach@lmu.edu").id)
+
+
+def test_player_health_lists_arm_feel_lowest_first(app, mail_on, monkeypatch):
+    from app.data import pitching_program as P
+    monkeypatch.setattr(W, "pitcher_name", lambda pid: "Kaczynski, Joe")
+    slot = W.due_slot(_slot_utc())
+    mon = (slot - timedelta(days=7)).date()
+    with app.app_context():
+        _user("a@lmu.edu").trackman_id = 501
+        db.session.commit()
+        P.set_arm_feel(501, mon, 4)
+        P.set_arm_feel(501, mon + timedelta(days=1), 2)
+        P.set_arm_feel(777, mon + timedelta(days=2), 5)
+        P.set_arm_feel(-9001, mon, 1)            # the Bluff demo player
+        P.set_arm_feel(501, mon - timedelta(days=1), 1)  # the week before
+        W.run_due(_slot_utc())
+    body = mail_on[0].get_content()
+    tue = mon + timedelta(days=1)
+    assert "PLAYER HEALTH: arm feel (1 = sore, 5 = great), 2 pitchers logged" in body
+    assert (f"  - Adam Behrens: low 2 (Tue {tue.month}/{tue.day}), avg 3.0, 2 days\n"
+            "  - Kaczynski, Joe: low 5") in body
+
+
+def test_player_health_when_nothing_logged(app, mail_on):
+    with app.app_context():
+        W.run_due(_slot_utc())
+    assert "PLAYER HEALTH: no arm-feel ratings logged this week." in mail_on[0].get_content()
