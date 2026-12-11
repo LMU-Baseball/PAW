@@ -27,7 +27,7 @@ def register_callbacks(dash_app) -> None:
     def _on_edit(n_clicks):
         if not n_clicks or not _is_coach():
             return no_update, no_update, no_update
-        return True, True, "Editing. Save when you're done."
+        return True, True, "Editing: change any cell, x deletes a row, then Save."
 
     @dash_app.callback(
         Output("inv-grid", "data", allow_duplicate=True),

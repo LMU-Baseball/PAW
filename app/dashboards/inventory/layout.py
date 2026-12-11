@@ -7,6 +7,7 @@ from flask_login import current_user
 
 from app.dashboards import shell
 from app.dashboards.inventory import tables
+from app.dashboards.process_board.layout import process_header
 from app.data import inventory
 
 
@@ -22,13 +23,9 @@ def serve_layout() -> html.Div:
     return html.Div([
         head,
         dcc.Store(id="inv-loaded-ids", data=[r["id"] for r in rows]),
+        process_header("INVENTORY", "Team Equipment"),
         html.Div([
-            shell.section("Inventory"),
-            html.P("Edit to change counts or condition; Add item for a new row; the x on a "
-                   "row deletes it. Nothing changes until you Save. A Qty in red is below "
-                   "Qty Needed.", style={"textAlign": "center", "color": "#555",
-                                         "fontSize": "14px", "margin": "0"}),
             shell.edit_save_buttons("inv-edit", "inv-save", "inv-save-status", extra=[add]),
             tables.inventory_table(rows),
-        ], style={"maxWidth": "900px", "margin": "0 auto", "padding": "0 16px 32px"}),
+        ], style={"maxWidth": "880px", "margin": "0 auto", "padding": "0 20px 32px"}),
     ])
