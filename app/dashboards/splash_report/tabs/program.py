@@ -1,5 +1,5 @@
-"""Built on the Bluff's Day Plan & Calendar tab: a pitcher's program calendar
-(weeks of A/B days) and the checklist for the selected day.
+"""Built on the Bluff's Day Plan and Calendar tabs: the checklist for the
+selected day, and the pitcher's program calendar (weeks of A/B days).
 
 Everyone can look at any pitcher's program. A pitcher ticks boxes and rates
 arm feel only on their own; coaches can on anyone's, and only coaches get the
@@ -358,35 +358,35 @@ def _build_form(player_id) -> html.Details:
     ], style={**_CARD, "marginBottom": "10px"})
 
 
-def coach_tools(player_id) -> html.Div:
-    return html.Div([_build_form(player_id), _template_editor(player_id)], id="prog-coach-tools")
-
-
-def panel(player_id, *, is_coach: bool) -> html.Div:
-    """The whole tab. The calendar and day are drawn by callbacks from the
-    stores, so the first paint is drawn here directly too."""
+def panels(player_id, *, is_coach: bool) -> list:
+    """The Day Plan and Calendar tabs plus the stores they share. Callbacks
+    redraw both from the stores; the first paint is drawn here directly."""
+    from app.dashboards.splash_report.layout import tab_panel
     today = date.today().isoformat()
     window = default_window(player_id)
-    return html.Div([
+    calendar = html.Div([
+        html.Div([
+            html.Span("PROGRAM CALENDAR", style={"fontFamily": _TEKO, "fontSize": "30px",
+                                                 "color": CRIMSON}),
+            html.Div([_btn("← Earlier", "prog-prev-weeks", BLUE),
+                      _btn("Today", "prog-today", BLUE),
+                      _btn("Later →", "prog-next-weeks", BLUE)],
+                     style={"display": "flex", "gap": "6px"}),
+        ], style={"display": "flex", "justifyContent": "space-between", "alignItems": "center",
+                  "flexWrap": "wrap", "gap": "8px", "marginBottom": "8px"}),
+        html.Div(calendar_view(player_id, window, today), id="prog-calendar"),
+        html.Div("Tap a day to open its checklist on the Day Plan tab.",
+                 style={"marginTop": "6px", "fontSize": "14px", "fontWeight": "bold"}),
+    ], style=_CARD)
+    return [
         dcc.Store(id="prog-selected", data=today),
         dcc.Store(id="prog-window", data=window),
         dcc.Store(id="prog-refresh", data=0),
         html.Div(id="prog-status", style={"color": CRIMSON, "fontWeight": "bold",
                                           "textAlign": "center", "minHeight": "20px"}),
-        coach_tools(player_id) if is_coach else None,
-        html.Div([
-            html.Div([
-                html.Span("PROGRAM CALENDAR", style={"fontFamily": _TEKO, "fontSize": "30px",
-                                                     "color": CRIMSON}),
-                html.Div([_btn("← Earlier", "prog-prev-weeks", BLUE),
-                          _btn("Today", "prog-today", BLUE),
-                          _btn("Later →", "prog-next-weeks", BLUE)],
-                         style={"display": "flex", "gap": "6px"}),
-            ], style={"display": "flex", "justifyContent": "space-between",
-                      "alignItems": "center", "flexWrap": "wrap", "gap": "8px",
-                      "marginBottom": "8px"}),
-            html.Div(calendar_view(player_id, window, today), id="prog-calendar"),
-        ], style={**_CARD, "marginBottom": "12px"}),
-        html.Div(day_view(player_id, today, is_coach=is_coach), id="prog-day",
-                 style={"maxWidth": "720px", "margin": "0 auto"}),
-    ], id="prog-panel")
+        tab_panel("dayplan", html.Div([
+            html.Div(day_view(player_id, today, is_coach=is_coach), id="prog-day"),
+            _template_editor(player_id) if is_coach else None,
+        ], style={"maxWidth": "720px", "margin": "0 auto"})),
+        tab_panel("calendar", [_build_form(player_id) if is_coach else None, calendar]),
+    ]

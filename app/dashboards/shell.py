@@ -59,8 +59,7 @@ _INDEX_STRING = """<!DOCTYPE html>
      sidebar (player photo/KPIs) as one left column, filters and the
      tab/visuals area stacked in a right column -- as a grid (not flex) so
      phone can independently reorder title -> filters -> player info ->
-     visuals below, rather than only being able to swap two flex items. See
-     .paw-splash-grid below for the same technique on Built on the Bluff. */
+     visuals below, rather than only being able to swap two flex items. */
   .paw-dash-row {
     display: grid;
     grid-template-areas: "sidebar filters" "sidebar content";
@@ -108,19 +107,18 @@ _INDEX_STRING = """<!DOCTYPE html>
     .paw-chart-row > * { min-width: 0 !important; }
     .paw-chart-grid { grid-template-columns: 1fr !important; }
     .paw-chart-grid > * { min-width: 0 !important; }
-    /* Built on the Bluff's 3-area grid (profile/center/right -- see
-       app.dashboards.splash_report.layout.render_from_data, 2026-09-14
-       right-wall layout test): a phone gets an explicit single-column
-       stacking order instead of the desktop's 3-column row, since a coach
-       wants player photo/stats to lead, then the throwing checklists +
-       scripts, then the skeleton visuals + Building the Engine + Gas
-       Station. */
-    .paw-splash-grid {
-      grid-template-columns: 1fr !important;
-      grid-template-areas: "profile" "center" "right" !important;
-    }
-    .paw-splash-grid > * { min-width: 0 !important; }
   }
+  /* Built on the Bluff's tabs (splash_report/layout.py TABS): every panel
+     stays in the page; the wrapper's paw-show-<tab> class shows one. */
+  .paw-tab-panel { display: none; }
+  .paw-show-dayplan .paw-tab-dayplan,
+  .paw-show-calendar .paw-tab-calendar,
+  .paw-show-goals .paw-tab-goals,
+  .paw-show-scripts .paw-tab-scripts,
+  .paw-show-engine .paw-tab-engine,
+  .paw-show-gas .paw-tab-gas,
+  .paw-show-drills .paw-tab-drills,
+  .paw-show-workday .paw-tab-workday { display: block; }
   /* DataTable dropdown-presentation cells (Competitive Cauldron's Team/
      Captain columns, Built on the Bluff's script-type/pitch-design
      dropdowns): react-select's own bundled CSS sets `.Select { overflow:
