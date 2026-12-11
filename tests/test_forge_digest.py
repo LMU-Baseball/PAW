@@ -140,7 +140,10 @@ def test_a_slot_sends_once_and_a_message_is_never_emailed_twice(app, mail_on):
         assert D.run_due(_slot(17)) == 1
         assert D.run_due(_slot(17) + timedelta(minutes=30)) == 0
         assert D.run_due(_slot(22)) == 0
-        _post("coach@lmu.edu", "a@lmu.edu", "second note")
+        second = db.session.get(F.ForgePost, _post("coach@lmu.edu", "a@lmu.edu", "second note"))
+        # Inside tomorrow's 24 h look-back whatever time of day the test runs.
+        second.created_at = _slot(17, day_offset=1) - timedelta(hours=1)
+        db.session.commit()
         assert D.run_due(_slot(17, day_offset=1)) == 1
     last = mail_on[-1].get_content()
     assert "second note" in last and "first note" not in last
