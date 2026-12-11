@@ -914,6 +914,65 @@ def filters(player_id, season_label, cycle) -> html.Div:
              "alignItems": "flex-end", "flexWrap": "wrap", "padding": "12px 16px"})
 
 
+# Plan text that follows a pitcher from cycle to cycle until a coach changes it.
+CARRIED_TEXT = ("vision_statement", "training_goals", "feet_set", "feet_moving", "work_day")
+
+
+def _blank_scripts(scripts, script_rows) -> bool:
+    fields = ("goal", "measurable", "script_type")
+    return (all(not str(r.get(f) or "").strip() for r in scripts.to_dict("records")
+                for f in fields)
+            and all(not str(r.get("pitch_type") or "").strip()
+                    for df in script_rows.values() for r in df.to_dict("records")))
+
+
+def _carry_forward(pid, season_label, cycle, plan, engine, gas, scripts, script_rows):
+    """Fill each section that is blank this cycle from the newest earlier plan
+    that has it (2026-12-11: 20 of 25 Winter plans had no vision statement
+    though Fall did -- coaches re-typed only some of each plan). Pen results
+    and movement are what was thrown, so they never carry. A Save writes what
+    is shown into this cycle. Returns the labels of the plans used, or None."""
+    start = SR._plan_start(season_label, cycle)
+    earlier = [k for k in SR.list_plans(pid) if start and SR._plan_start(*k) < start]
+    if not earlier:
+        return plan, engine, gas, scripts, script_rows, None
+    used = []
+    plan = dict(plan)
+    old_plans = {}
+    for field in CARRIED_TEXT:
+        if str(plan.get(field) or "").strip():
+            continue
+        for k in earlier:
+            old = old_plans.setdefault(k, SR.read_plan(pid, *k))
+            if str(old.get(field) or "").strip():
+                plan[field] = old[field]
+                used.append(k)
+                break
+    if engine[["base_value", "now_value"]].isna().all().all():
+        for k in earlier:
+            old = SR.read_engine_metrics(pid, *k)
+            if not old[["base_value", "now_value"]].isna().all().all():
+                engine = old
+                used.append(k)
+                break
+    if gas.empty:
+        for k in earlier:
+            old = SR.read_gas_station(pid, *k)
+            if not old.empty:
+                gas = old
+                used.append(k)
+                break
+    if _blank_scripts(scripts, script_rows):
+        for k in earlier:
+            old_s, old_r = SR.read_scripts(pid, *k), SR.read_all_script_rows(pid, *k)
+            if not _blank_scripts(old_s, old_r):
+                scripts, script_rows = old_s, old_r
+                used.append(k)
+                break
+    labels = [SR.plan_label(*k) for k in dict.fromkeys(used)]
+    return plan, engine, gas, scripts, script_rows, (" and ".join(labels) or None)
+
+
 def load_data(player_id, season_label, cycle) -> dict:
     """Every read the page needs, in ONE call -- cached client-side in the
     `splash-data` Store so switching Edit on/off (which changes only HOW
@@ -927,23 +986,14 @@ def load_data(player_id, season_label, cycle) -> dict:
         profile = pitching_caps.pitcher_profile(pid)
         s_b, e_b = seasons.season_bounds(season_label)
         kpis = pitching_caps.range_summary(pid, s_b, e_b)
-    # A cycle with nothing saved yet starts from the newest earlier plan
-    # (2026-12-11): the plan, numbers, gas station and scripts show from it
-    # until a coach saves, which writes them into this cycle. Pen results and
-    # movement are what was thrown, so they never carry over.
-    src = (season_label, cycle)
-    carried_from = None
-    plans = SR.list_plans(pid)
-    if src not in plans:
-        prev = SR.previous_plan(plans, season_label, cycle)
-        if prev:
-            src, carried_from = prev, SR.plan_label(*prev)
-    plan = SR.read_plan(pid, *src)
-    engine = SR.read_engine_metrics(pid, *src)
+    plan = SR.read_plan(pid, season_label, cycle)
+    engine = SR.read_engine_metrics(pid, season_label, cycle)
     engine_history = SR.read_engine_history(pid)
-    gas = SR.read_gas_station(pid, *src)
-    scripts = SR.read_scripts(pid, *src)
-    script_rows = SR.read_all_script_rows(pid, *src)
+    gas = SR.read_gas_station(pid, season_label, cycle)
+    scripts = SR.read_scripts(pid, season_label, cycle)
+    script_rows = SR.read_all_script_rows(pid, season_label, cycle)
+    plan, engine, gas, scripts, script_rows, carried_from = _carry_forward(
+        pid, season_label, cycle, plan, engine, gas, scripts, script_rows)
     pen = SR.read_pen_results(pid, season_label, cycle)
     deleted_pen = SR.read_deleted_pen_results(pid, season_label, cycle)
     movement = SR.read_all_movement(pid, season_label, cycle)
@@ -988,8 +1038,8 @@ def render_from_data(data: dict, *, editable: bool, is_coach: bool = False) -> h
                "alignItems": "start"}
     carried = data.get("carried_from")
     return html.Div([
-        html.Div(f"New cycle: this is {carried}'s plan until a coach saves it"
-                 + (" (Edit, then Save)." if is_coach else "."),
+        html.Div(f"Parts of this plan are carried over from {carried}"
+                 + (". Edit, then Save, to keep them in this cycle." if is_coach else "."),
                  className="paw-carried-note") if carried else None,
         player_hero(data["profile"], data["kpis"], plan, data.get("scripts", []),
                     data.get("pen", []), editable=editable),

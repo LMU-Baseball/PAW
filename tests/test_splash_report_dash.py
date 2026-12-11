@@ -1179,3 +1179,20 @@ def test_new_cycle_shows_the_last_plan_but_not_its_pen_results():
         with get_engine().begin() as conn:
             for t in (SR.PLANS_TABLE, SR.PEN_TABLE, SR.READINGS_TABLE):
                 conn.execute(text(f"DELETE FROM {t} WHERE player_id = :p"), {"p": pid})
+
+
+def test_a_blank_section_carries_but_text_saved_this_cycle_wins():
+    from app.dashboards.splash_report import layout
+    pid, season = -999104, "2099/2100"
+    try:
+        SR.upsert_plan(pid, season, "Fall", {"vision_statement": "Fall vision",
+                                             "training_goals": "Fall goals"}, updated_by=1)
+        SR.upsert_plan(pid, season, "Winter", {"training_goals": "Winter goals"}, updated_by=1)
+        plan = layout.load_data(pid, season, "Winter")["plan"]
+        assert plan["vision_statement"] == "Fall vision"
+        assert plan["training_goals"] == "Winter goals"
+    finally:
+        from sqlalchemy import text
+        from app.db import get_engine
+        with get_engine().begin() as conn:
+            conn.execute(text(f"DELETE FROM {SR.PLANS_TABLE} WHERE player_id = :p"), {"p": pid})
