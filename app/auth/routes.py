@@ -18,14 +18,12 @@ from wtforms.widgets import CheckboxInput, ListWidget
 from app.auth import tokens
 from app.auth.access import account_admin_required
 from app.auth.mail import mail_enabled, send_mail
-from app.auth.models import PLAYER_TYPES, User, is_coach_email, release_expired_deletions
+from app.auth.models import (PLAYER_TYPES, User, is_coach_email, is_lmu_email,
+                             release_expired_deletions)
 from app.auth.models import _utcnow as _now
 from app.extensions import db, limiter
 
 auth_bp = Blueprint("auth", __name__)
-
-_LMU_DOMAINS = {"lmu.edu", "lion.lmu.edu"}
-
 
 def _email_shape(form, field):
     # No wtforms.validators.Email() here -- it requires the extra
@@ -33,10 +31,6 @@ def _email_shape(form, field):
     local, sep, domain = (field.data or "").strip().rpartition("@")
     if not sep or not local or "." not in domain:
         raise ValidationError("Enter a valid email address.")
-
-
-def _is_lmu_email(email: str) -> bool:
-    return email.rpartition("@")[2].lower() in _LMU_DOMAINS
 
 
 def _any_email_allowed(role: str) -> bool:
@@ -148,6 +142,11 @@ class AccountForm(FlaskForm):
 class DigestForm(FlaskForm):
     digest = BooleanField("Email me new Forge messages at 5 PM and 10 PM")
     save_digest = SubmitField("Save email setting")
+
+
+class WeeklyForm(FlaskForm):
+    weekly = BooleanField('Email me the "All Things PAW" summary on Monday mornings')
+    save_weekly = SubmitField("Save weekly setting")
 
 
 class SignOutEverywhereForm(FlaskForm):
@@ -302,7 +301,7 @@ def register():
         role = "coach" if is_coach_signup else "recruit" if is_recruit_signup else "player"
         release_expired_deletions()
         existing = User.query.filter_by(email=email).first()
-        if not _is_lmu_email(email) and not _any_email_allowed(role):
+        if not is_lmu_email(email) and not _any_email_allowed(role):
             form.email.errors = ["Use your LMU email address (@lmu.edu or @lion.lmu.edu)."]
         elif existing and not existing.is_active:
             flash(REMOVED_MSG, "error")
@@ -378,11 +377,13 @@ def account():
             db.session.commit()
             flash("Saved.", "info")
             return redirect(url_for("auth.account"))
-    from app.data import forge_digest
+    from app.data import forge_digest, paw_weekly
     digest_form = None
     if forge_digest.gets_digests(user):
         digest_form = DigestForm(digest=not forge_digest.is_muted(user.id))
+    weekly_form = WeeklyForm(weekly=not paw_weekly.is_muted(user.id)) if user.is_coach else None
     return render_template("auth/account.html", form=form, digest_form=digest_form,
+                           weekly_form=weekly_form,
                            signout_form=SignOutEverywhereForm())
 
 
@@ -394,6 +395,18 @@ def forge_digest_setting():
     if form.validate_on_submit():
         forge_digest.set_muted(current_user.id, not form.digest.data)
         flash("Forge emails turned on." if form.digest.data else "Forge emails turned off.", "info")
+    return redirect(url_for("auth.account"))
+
+
+@auth_bp.route("/account/paw-weekly", methods=["POST"])
+@login_required
+def paw_weekly_setting():
+    from app.data import paw_weekly
+    form = WeeklyForm()
+    if current_user.is_coach and form.validate_on_submit():
+        paw_weekly.set_muted(current_user.id, not form.weekly.data)
+        flash("Weekly summary turned on." if form.weekly.data else "Weekly summary turned off.",
+              "info")
     return redirect(url_for("auth.account"))
 
 

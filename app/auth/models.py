@@ -44,6 +44,13 @@ def is_coach_email(email: str) -> bool:
     return email.strip().lower() in allowlist
 
 
+LMU_EMAIL_DOMAINS = {"lmu.edu", "lion.lmu.edu"}
+
+
+def is_lmu_email(email: str) -> bool:
+    return email.rpartition("@")[2].lower() in LMU_EMAIL_DOMAINS
+
+
 def _account_admin_emails() -> set[str]:
     return {e.strip().lower() for e in os.getenv("PAW_ACCOUNT_ADMINS", "").split(",") if e.strip()}
 
@@ -76,6 +83,9 @@ class User(UserMixin, db.Model):
     # "Allow new sign-up": the old account's email was renamed out of the way
     # so the address can register fresh (the old row keeps their history).
     released_at = db.Column(db.DateTime, nullable=True)
+    # NULL for accounts made before this was recorded (2026-12-11); the weekly
+    # PAW summary lists the week's sign-ups from it.
+    created_at = db.Column(db.DateTime, nullable=True, default=lambda: _utcnow())
 
     def get_id(self) -> str:
         return f"{self.id}:{self.session_epoch or 0}"
@@ -214,6 +224,7 @@ _USER_COLUMNS = (
     ("player_type", "VARCHAR(16) NULL", None),
     ("removed_at", "DATETIME NULL", None),
     ("released_at", "DATETIME NULL", None),
+    ("created_at", "DATETIME NULL", None),
 )
 
 

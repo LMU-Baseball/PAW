@@ -63,6 +63,7 @@ def create_app(config_object=Config) -> Flask:
     from app.data import practice_plans  # noqa: F401  (registers practice-plan models)
     from app.data import forge  # noqa: F401  (registers Forge models)
     from app.data import forge_digest  # noqa: F401  (registers digest tables)
+    from app.data import paw_weekly  # noqa: F401  (registers weekly-summary tables)
 
     from app.auth.routes import auth_bp
     from app.main.routes import main_bp

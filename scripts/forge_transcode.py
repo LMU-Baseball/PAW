@@ -1,5 +1,6 @@
 """The Forge's video worker: converts uploaded videos to 720p, one at a time,
-and sends the 5 PM / 10 PM Forge digest emails (app.data.forge_digest).
+sends the 5 PM / 10 PM Forge digest emails (app.data.forge_digest), and the
+Monday-morning "All Things PAW" summary to coaches (app.data.paw_weekly).
 
 Run (Lightsail, as a systemd service -- see docs/forge-s3-setup.md):
     python scripts/forge_transcode.py            # loop forever, checking every 20 s
@@ -33,6 +34,7 @@ def make_app() -> Flask:
     from app.auth import models  # noqa: F401
     from app.data import forge  # noqa: F401
     from app.data import forge_digest  # noqa: F401
+    from app.data import paw_weekly  # noqa: F401
     with app.app_context():
         db.create_all()
         forge.ensure_columns()
@@ -52,7 +54,7 @@ def main(argv=None) -> int:
         logging.error("FORGE_S3_BUCKET is not set; nothing to do.")
         return 1
 
-    from app.data import forge_digest
+    from app.data import forge_digest, paw_weekly
     from app.extensions import db
     from app.forge import transcode
     app = make_app()
@@ -75,6 +77,14 @@ def main(argv=None) -> int:
                     logging.info("sent %d forge digest email(s)", sent)
             except Exception:
                 logging.exception("forge digest pass failed")
+            finally:
+                db.session.remove()
+            try:
+                sent = paw_weekly.run_due()
+                if sent:
+                    logging.info("sent %d weekly PAW summary email(s)", sent)
+            except Exception:
+                logging.exception("weekly PAW summary pass failed")
             finally:
                 db.session.remove()
             if args.once:
