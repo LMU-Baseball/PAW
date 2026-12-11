@@ -137,11 +137,12 @@ class ForgeFile(db.Model):
     content_type = db.Column(db.String(128), nullable=False, default="application/octet-stream")
     key = db.Column(db.String(512))
     upload_id = db.Column(db.String(512))
+    tag = db.Column(db.String(16))
     created_at = db.Column(db.DateTime, nullable=False, default=_now)
 
     def to_dict(self) -> dict:
         return {"id": self.id, "status": self.status, "name": self.name, "size": self.size,
-                "kind": self.kind}
+                "kind": self.kind, "tag": self.tag}
 
 
 class ForgePost(db.Model):
@@ -200,6 +201,7 @@ _ADDED_COLUMNS = (
     ("forge_posts", "edited_at", "edited_at DATETIME"),
     ("forge_posts", "file_id", "file_id INTEGER"),
     ("forge_posts", "reacted_at", "reacted_at DATETIME"),
+    ("forge_files", "tag", "tag VARCHAR(16)"),
 )
 
 
@@ -519,11 +521,17 @@ def set_video(video: ForgeVideo, **fields) -> None:
 
 # --- files ---
 
-def create_file(channel_id: int, uploader, name: str, size: int) -> ForgeFile:
+# Labels a coach can put on an uploaded file; players filter their channel by them.
+FILE_TAGS = ("uplift",)
+
+
+def create_file(channel_id: int, uploader, name: str, size: int,
+                tag: str | None = None) -> ForgeFile:
     name = (name or "file").strip()[:255] or "file"
     kind, content_type = file_kind(name)
+    tag = tag if tag in FILE_TAGS and uploader.is_coach else None
     f = ForgeFile(channel_id=channel_id, uploader_id=uploader.id, name=name, size=size,
-                  kind=kind, content_type=content_type, status="uploading")
+                  kind=kind, content_type=content_type, status="uploading", tag=tag)
     db.session.add(f)
     db.session.commit()
     return f

@@ -323,6 +323,7 @@
 
   function fileBlock(f) {
     const wrap = el("div", "ff");
+    if (f.tag === "uplift") wrap.appendChild(el("div", "ff-tag", "Uplift report"));
     const url = `/forge/file/${f.id}`;
     if (f.kind === "image") {
       const a = el("a", "ff-img");
@@ -373,7 +374,9 @@
     });
     feed.textContent = "";
     const all = [...state.posts.values()].sort((a, b) => a.id - b.id);
-    const tops = all.filter((p) => !p.parent_id);
+    const upliftOnly = state.show === "uplift";
+    const tops = all.filter((p) => !p.parent_id &&
+      (!upliftOnly || (p.file && p.file.tag === "uplift" && !p.deleted)));
     const kids = new Map();
     for (const p of all) if (p.parent_id) {
       if (!kids.has(p.parent_id)) kids.set(p.parent_id, []);
@@ -383,6 +386,8 @@
     if (ch.name && ch.joined === false) {
       feed.appendChild(el("p", "forge-empty",
         `${ch.name}'s account is turned off, so they can't post here right now.`));
+    } else if (!tops.length && upliftOnly) {
+      feed.appendChild(el("p", "forge-empty", "No Uplift reports this season yet."));
     } else if (!tops.length) {
       feed.appendChild(el("p", "forge-empty", ch.mine
         ? "This is your channel. Upload a bullpen or send the coaches a message."
@@ -651,6 +656,15 @@
       : "Add a note (optional)…";
     note.maxLength = 4000;
     panel.appendChild(note);
+    const uplift = document.createElement("input");
+    if (!isVideo && cfg.is_coach) {
+      const upRow = el("label", "fu-mute");
+      uplift.type = "checkbox";
+      uplift.checked = /uplift/i.test(file.name);
+      upRow.appendChild(uplift);
+      upRow.appendChild(document.createTextNode(" Uplift report"));
+      panel.appendChild(upRow);
+    }
     const mute = document.createElement("input");
     if (isVideo) {
       const muteRow = el("label", "fu-mute");
@@ -688,6 +702,7 @@
       go.disabled = true;
       note.disabled = true;
       mute.disabled = true;
+      uplift.disabled = true;
       bar.hidden = false;
       msg.className = "fu-msg";
       msg.textContent = "Starting upload… keep this page open.";
@@ -696,7 +711,8 @@
         const start = await api(api_.start, { method: "POST",
           body: isVideo ? { name: file.name, size: file.size, type: file.type, duration,
                             strip_audio: mute.checked }
-                        : { name: file.name, size: file.size, type: file.type } });
+                        : { name: file.name, size: file.size, type: file.type,
+                            tag: uplift.checked ? "uplift" : null } });
         videoId = isVideo ? start.video_id : start.file_id;
         const parts = await sendParts(start, file, (pct) => {
           fill.style.width = pct.toFixed(1) + "%";
@@ -722,6 +738,7 @@
         go.textContent = "Try again";
         note.disabled = false;
         mute.disabled = false;
+        uplift.disabled = false;
       } finally {
         state.uploads -= 1;
       }
@@ -788,6 +805,7 @@
   $("forge-upload-btn").addEventListener("click", () => $("forge-file").click());
   $("forge-file").addEventListener("change", onFilesChosen);
   $("forge-back").addEventListener("click", () => { $("forge").classList.remove("open"); state.channel = null; renderChannels(); loadChannels(); });
+  $("forge-show").addEventListener("change", (e) => { state.show = e.target.value; renderFeed(); });
   $("forge-season").addEventListener("change", (e) => { state.season = e.target.value; state.posts = new Map(); state.lastId = 0; loadPosts(true); });
   window.addEventListener("beforeunload", (e) => { if (state.uploads > 0) { e.preventDefault(); e.returnValue = ""; } });
 

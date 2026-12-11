@@ -274,7 +274,7 @@ def api_start_file(channel_id):
         return _json_error("That file is empty.")
     if size > F.MAX_FILE_BYTES:
         return _json_error("Files can be up to 500 MB.")
-    f = F.create_file(channel.id, current_user, data.get("name", ""), size)
+    f = F.create_file(channel.id, current_user, data.get("name", ""), size, tag=data.get("tag"))
     key = S.file_key(channel.id, f.id, f.name)
     try:
         upload_id, urls = S.start_multipart(key, f.content_type, size)

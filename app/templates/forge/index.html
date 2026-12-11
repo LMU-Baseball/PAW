@@ -133,6 +133,9 @@
   .forge-note { font-size: 12px; color: #888; margin-top: 6px; }
 
   .ff { margin-top: 8px; max-width: 560px; }
+  .ff-tag { display: inline-block; margin-bottom: 4px; padding: 1px 8px; border-radius: 10px;
+            background: var(--blue); color: #fff; font-size: 12px; font-weight: 700;
+            letter-spacing: .5px; text-transform: uppercase; }
   .ff-img { display: inline-block; }
   .ff-img img { display: block; max-width: 100%; max-height: 420px; border-radius: var(--radius);
                 border: 1px solid #e2e2e2; background: #f4f4f4; }
@@ -190,6 +193,10 @@
     <div class="forge-head">
       <button class="forge-back" id="forge-back" aria-label="Back to channels">←</button>
       <h3 id="forge-title">Pick a pitcher</h3>
+      <select id="forge-show" aria-label="Show">
+        <option value="all">All posts</option>
+        <option value="uplift">Uplift Reports</option>
+      </select>
       <select id="forge-season" aria-label="Season" hidden></select>
     </div>
     <div class="forge-feed" id="forge-feed">
