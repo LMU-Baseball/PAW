@@ -75,7 +75,7 @@ def _cell(iso: str, day: dict | None, prog: tuple[int, int] | None, kind: str | 
     color = P.KIND_COLORS.get(kind, "#ddd")
     top = [html.Span(f"{_DAYS[d.weekday()].title()} {d.month}/{d.day}",
                      style={"fontWeight": "bold", "color": CRIMSON if today else "#555"})]
-    if prog and prog[1]:
+    if prog and prog[1] and d <= date.today():
         pct = round(100 * prog[0] / prog[1])
         top.append(html.Span(("✓ " if pct == 100 else "") + f"{pct}%",
                              style={"color": BLUE, "fontWeight": "bold", "float": "right"}))
@@ -340,8 +340,9 @@ def _week_glance(player_id, d: date) -> html.Div:
                  style={"display": "flex", "justifyContent": "space-between",
                         "alignItems": "center"}),
         html.Div(tiles, style={"display": "grid", "gridTemplateColumns": "repeat(7, 1fr)",
-                               "gap": "4px", "marginTop": "4px"}),
-    ], style={**_CARD, "borderTop": f"3px solid {CRIMSON}", "marginBottom": "10px"})
+                               "gap": "4px", "marginTop": "4px", "flex": "1"}),
+    ], style={**_CARD, "borderTop": f"3px solid {CRIMSON}", "marginBottom": "10px",
+              "display": "flex", "flexDirection": "column"})
 
 
 def _arm_trend(player_id, d: date) -> html.Div:
