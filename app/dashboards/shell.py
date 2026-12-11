@@ -122,7 +122,8 @@ _INDEX_STRING = """<!DOCTYPE html>
                  gap: 14px; align-items: start; }
   .paw-gas-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
                  gap: 10px; align-items: start; }
-  .paw-gas-row .dash-table-container { width: 100%; }
+  .paw-gas-row .dash-spreadsheet-container, .paw-gas-row .dash-spreadsheet-inner,
+  .paw-gas-row table.cell-table { width: 100% !important; }
   /* Build the Engine: one card per metric, four across. */
   .paw-engine-row-title { font-family: Teko, sans-serif; font-size: 24px; color: #9A0021;
                           letter-spacing: 1px; margin: 4px 0 6px; text-transform: uppercase; }
