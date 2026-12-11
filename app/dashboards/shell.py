@@ -145,8 +145,8 @@ _INDEX_STRING = """<!DOCTYPE html>
   @media (max-width: 1250px) {
     .paw-engine-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
-  /* The player card above every Built on the Bluff tab. Three looks to
-     compare (layout.CARD_STYLES); the shared shape comes first. */
+  /* The player card above every Built on the Bluff tab: crimson ID panel
+     with a slanted edge, vision and goals on white beside it. */
   .paw-hero { display: grid; gap: 14px 26px; align-items: center; position: relative;
               grid-template-columns: minmax(330px, auto) minmax(0, 1.2fr) minmax(0, 1fr);
               grid-template-areas: "left vision goals"; border-radius: 12px;
@@ -179,36 +179,19 @@ _INDEX_STRING = """<!DOCTYPE html>
   .paw-hero-goal-sub { display: block; font-weight: normal; font-size: 12px; opacity: .85; }
   .paw-hero-empty { font-style: italic; opacity: .75; }
   .paw-hero textarea { min-height: 96px; }
-  /* Split: crimson ID panel with a slanted edge, white words beside it. */
-  .paw-card-split .paw-hero { background: #fff; border-top: 4px solid #0076A5; }
-  .paw-card-split .paw-hero-left { background: linear-gradient(135deg, #9A0021, #6e0018);
+  .paw-hero { background: #fff; border-top: 4px solid #0076A5; }
+  .paw-hero-left { background: linear-gradient(135deg, #9A0021, #6e0018);
       color: #fff; align-self: stretch; margin: -16px 0 -16px -22px; padding: 16px 52px 16px 22px;
       clip-path: polygon(0 0, 100% 0, calc(100% - 34px) 100%, 0 100%); }
-  .paw-card-split .paw-hero-kpi { background: rgba(255,255,255,.14);
+  .paw-hero-kpi { background: rgba(255,255,255,.14);
                                   border: 1px solid rgba(255,255,255,.35); }
-  .paw-card-split .paw-hero-label { color: #0076A5; }
-  .paw-card-split .paw-hero-quote { color: #9A0021; }
-  .paw-card-split .paw-hero-goal { background: rgba(154,0,33,.07); color: #9A0021;
+  .paw-hero-label { color: #0076A5; }
+  .paw-hero-quote { color: #9A0021; }
+  .paw-hero-goal { background: rgba(154,0,33,.07); color: #9A0021;
                                    border-left: 4px solid #9A0021; border-radius: 6px; }
-  /* Spray: the page banner's spray-paint backdrop behind everything. */
-  .paw-card-spray .paw-hero { color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.45);
-      background: url(/static/reports/velo-backdrop.png) center/cover no-repeat, #9A0021; }
-  .paw-card-spray .paw-hero-kpi { background: rgba(255,255,255,.16);
-                                  border: 1px solid rgba(255,255,255,.45); }
-  .paw-card-spray .paw-hero-label { opacity: .9; }
-  .paw-card-spray .paw-hero-goal { background: rgba(255,255,255,.94); color: #9A0021;
-                                   text-shadow: none; }
-  /* Clean: white card, crimson rule, blue labels. */
-  .paw-card-clean .paw-hero { background: linear-gradient(180deg, #fff 60%, #f6eef0);
-                              border-top: 5px solid #9A0021; }
-  .paw-card-clean .paw-hero-name, .paw-card-clean .paw-hero-kpi b { color: #9A0021; }
-  .paw-card-clean .paw-hero-meta { color: #555; }
-  .paw-card-clean .paw-hero-kpi { background: #faf5f6; border: 1px solid #eadde0; }
-  .paw-card-clean .paw-hero-label { color: #0076A5; }
-  .paw-card-clean .paw-hero-goal { border: 2px solid #0076A5; color: #0076A5; }
   @media (max-width: 1100px) {
     .paw-hero { grid-template-columns: 1fr 1fr; grid-template-areas: "left left" "vision goals"; }
-    .paw-card-split .paw-hero-left { margin: -16px -22px 0; padding: 16px 22px;
+    .paw-hero-left { margin: -16px -22px 0; padding: 16px 22px;
                                      clip-path: none; }
   }
   @media (max-width: 720px) {
@@ -217,7 +200,7 @@ _INDEX_STRING = """<!DOCTYPE html>
     .paw-hero { grid-template-columns: 1fr; grid-template-areas: "left" "vision" "goals";
                 padding: 14px; }
     .paw-hero-left { flex-wrap: wrap; }
-    .paw-card-split .paw-hero-left { margin: -14px -14px 0; padding: 14px; }
+    .paw-hero-left { margin: -14px -14px 0; padding: 14px; }
     .paw-hero-photo img { width: 84px; height: 84px; }
     .paw-hero-name { font-size: 32px; }
   }

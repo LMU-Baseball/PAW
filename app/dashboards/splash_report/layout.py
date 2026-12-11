@@ -1147,11 +1147,6 @@ def _page_title_banner() -> html.Div:
     return html.Div(box, style={"padding": "0 20px"})
 
 
-# Player card looks for Brad to compare on localhost (?card=spray|split|clean,
-# applied in callbacks.py); delete the losers from shell.py once one is picked.
-CARD_STYLES = ("split", "spray", "clean")
-
-
 _TAB = {"fontWeight": "bold", "padding": "8px", "fontFamily": "Teko, Arial, sans-serif",
         "fontSize": "18px", "letterSpacing": "1px", "color": "#161616"}
 _TAB_ON = {**_TAB, "color": "#fff", "backgroundColor": CRIMSON, "borderTop": f"3px solid {CRIMSON}"}
@@ -1224,8 +1219,7 @@ def serve_layout() -> html.Div:
                 *program.panels(default_player, is_coach=is_coach),
             ], id="splash-tabs", className=f"paw-show-{TABS[0][0]}",
                 style={"padding": "16px 0"}),
-        ], id="splash-card-wrap", className=f"paw-bluff paw-card-{CARD_STYLES[0]}"),
-        dcc.Location(id="splash-url", refresh=False),
+        ], className="paw-bluff"),
         video_modal(),
         # Dummy Output target for the Backspace/Delete fix clientside
         # callback (callbacks.py) -- never actually renders anything.

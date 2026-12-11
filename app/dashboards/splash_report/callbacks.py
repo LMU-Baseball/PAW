@@ -874,16 +874,6 @@ def _register_program_callbacks(dash_app) -> None:
         controls = {"display": "none"} if tab in layout.PROGRAM_TABS else {}
         return f"paw-show-{tab}", controls, ""
 
-    dash_app.clientside_callback(
-        """function(search) {
-            var pick = new URLSearchParams(search || "").get("card");
-            var styles = %s;
-            return "paw-bluff paw-card-" + (styles.indexOf(pick) >= 0 ? pick : styles[0]);
-        }""" % json.dumps(list(layout.CARD_STYLES)),
-        Output("splash-card-wrap", "className"),
-        Input("splash-url", "search"),
-    )
-
     @dash_app.callback(
         Output("prog-selected", "data"),
         Output("prog-window", "data"),

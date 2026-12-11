@@ -153,7 +153,7 @@ def test_every_section_is_its_own_tab_in_meeting_order(server):
         assert f"paw-tab-panel paw-tab-{key}" in page
     assert "paw-show-dayplan" in page
     assert "paw-tab-goals" not in page and "paw-tab-workday" not in page
-    assert "paw-hero" in page and "paw-card-split" in page
+    assert "paw-hero" in page
 
 
 def test_day_plan_shows_the_week_and_arm_feel_beside_the_checklist(server):
