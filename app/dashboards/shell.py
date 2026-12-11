@@ -113,12 +113,109 @@ _INDEX_STRING = """<!DOCTYPE html>
   .paw-tab-panel { display: none; }
   .paw-show-dayplan .paw-tab-dayplan,
   .paw-show-calendar .paw-tab-calendar,
-  .paw-show-goals .paw-tab-goals,
   .paw-show-scripts .paw-tab-scripts,
   .paw-show-engine .paw-tab-engine,
   .paw-show-gas .paw-tab-gas,
-  .paw-show-drills .paw-tab-drills,
-  .paw-show-workday .paw-tab-workday { display: block; }
+  .paw-show-drills .paw-tab-drills { display: block; }
+  .paw-bluff { max-width: 1480px; margin: 0 auto; padding: 0 16px; }
+  .paw-day-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr);
+                 gap: 14px; align-items: start; }
+  .paw-gas-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+                 gap: 10px; align-items: start; }
+  .paw-gas-row .dash-table-container { width: 100%; }
+  /* Build the Engine: one card per metric, four across. */
+  .paw-engine-row-title { font-family: Teko, sans-serif; font-size: 24px; color: #9A0021;
+                          letter-spacing: 1px; margin: 4px 0 6px; text-transform: uppercase; }
+  .paw-engine-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+                     gap: 12px; margin-bottom: 14px; }
+  .paw-engine-card { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px;
+                     padding: 10px 12px 4px; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
+  .paw-engine-card-title { font-weight: bold; color: #9A0021; text-transform: uppercase;
+                           font-size: 14px; margin-bottom: 4px; }
+  .paw-engine-card-top { display: flex; align-items: center; gap: 10px; }
+  .paw-engine-facts { flex: 1; min-width: 0; font-size: 14px; }
+  .paw-engine-fact { display: flex; justify-content: space-between; gap: 6px;
+                     border-bottom: 1px dotted #ddd; padding: 1px 0; }
+  .paw-engine-fact-label { color: #777; }
+  @media (max-width: 1250px) {
+    .paw-engine-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  /* The player card above every Built on the Bluff tab. Three looks to
+     compare (layout.CARD_STYLES); the shared shape comes first. */
+  .paw-hero { display: grid; gap: 14px 26px; align-items: center; position: relative;
+              grid-template-columns: minmax(330px, auto) minmax(0, 1.2fr) minmax(0, 1fr);
+              grid-template-areas: "left vision goals"; border-radius: 12px;
+              padding: 16px 22px; margin: 0 0 14px; overflow: hidden;
+              box-shadow: 0 3px 14px rgba(0,0,0,.16); }
+  .paw-hero-left { grid-area: left; display: flex; align-items: center; gap: 16px; }
+  .paw-hero-vision { grid-area: vision; }
+  .paw-hero-goals { grid-area: goals; }
+  .paw-hero-photo { position: relative; flex: none; }
+  .paw-hero-photo img { width: 112px; height: 112px; object-fit: cover; display: block;
+                        border-radius: 12px; border: 3px solid #fff;
+                        background: rgba(255,255,255,.85); }
+  .paw-hero-num { position: absolute; right: -8px; bottom: -8px; background: #0076A5;
+                  color: #fff; font-family: Teko, sans-serif; font-size: 20px; line-height: 1;
+                  padding: 4px 8px 2px; border-radius: 8px; border: 2px solid #fff; }
+  .paw-hero-name { font-family: Teko, sans-serif; font-size: 40px; font-weight: 700;
+                   line-height: .95; }
+  .paw-hero-meta { font-size: 15px; margin-top: 2px; }
+  .paw-hero-kpis { display: flex; gap: 8px; margin-top: 10px; }
+  .paw-hero-kpi { text-align: center; padding: 3px 12px; border-radius: 8px; }
+  .paw-hero-kpi b { display: block; font-family: Teko, sans-serif; font-size: 24px;
+                    line-height: 1.1; }
+  .paw-hero-kpi span { font-size: 12px; }
+  .paw-hero-label { font-family: Teko, sans-serif; font-size: 16px; letter-spacing: 3px;
+                    text-transform: uppercase; margin-bottom: 4px; }
+  .paw-hero-quote { font-family: "Cauldron Script", cursive; font-size: 21px; line-height: 1.3; }
+  .paw-hero-goals ul { list-style: none; margin: 0; padding: 0; display: flex;
+                       flex-wrap: wrap; gap: 6px; }
+  .paw-hero-goal { padding: 4px 12px; border-radius: 16px; font-weight: bold; font-size: 15px; }
+  .paw-hero-goal-sub { display: block; font-weight: normal; font-size: 12px; opacity: .85; }
+  .paw-hero-empty { font-style: italic; opacity: .75; }
+  .paw-hero textarea { min-height: 96px; }
+  /* Split: crimson ID panel with a slanted edge, white words beside it. */
+  .paw-card-split .paw-hero { background: #fff; border-top: 4px solid #0076A5; }
+  .paw-card-split .paw-hero-left { background: linear-gradient(135deg, #9A0021, #6e0018);
+      color: #fff; align-self: stretch; margin: -16px 0 -16px -22px; padding: 16px 52px 16px 22px;
+      clip-path: polygon(0 0, 100% 0, calc(100% - 34px) 100%, 0 100%); }
+  .paw-card-split .paw-hero-kpi { background: rgba(255,255,255,.14);
+                                  border: 1px solid rgba(255,255,255,.35); }
+  .paw-card-split .paw-hero-label { color: #0076A5; }
+  .paw-card-split .paw-hero-quote { color: #9A0021; }
+  .paw-card-split .paw-hero-goal { background: rgba(154,0,33,.07); color: #9A0021;
+                                   border-left: 4px solid #9A0021; border-radius: 6px; }
+  /* Spray: the page banner's spray-paint backdrop behind everything. */
+  .paw-card-spray .paw-hero { color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.45);
+      background: url(/static/reports/velo-backdrop.png) center/cover no-repeat, #9A0021; }
+  .paw-card-spray .paw-hero-kpi { background: rgba(255,255,255,.16);
+                                  border: 1px solid rgba(255,255,255,.45); }
+  .paw-card-spray .paw-hero-label { opacity: .9; }
+  .paw-card-spray .paw-hero-goal { background: rgba(255,255,255,.94); color: #9A0021;
+                                   text-shadow: none; }
+  /* Clean: white card, crimson rule, blue labels. */
+  .paw-card-clean .paw-hero { background: linear-gradient(180deg, #fff 60%, #f6eef0);
+                              border-top: 5px solid #9A0021; }
+  .paw-card-clean .paw-hero-name, .paw-card-clean .paw-hero-kpi b { color: #9A0021; }
+  .paw-card-clean .paw-hero-meta { color: #555; }
+  .paw-card-clean .paw-hero-kpi { background: #faf5f6; border: 1px solid #eadde0; }
+  .paw-card-clean .paw-hero-label { color: #0076A5; }
+  .paw-card-clean .paw-hero-goal { border: 2px solid #0076A5; color: #0076A5; }
+  @media (max-width: 1100px) {
+    .paw-hero { grid-template-columns: 1fr 1fr; grid-template-areas: "left left" "vision goals"; }
+    .paw-card-split .paw-hero-left { margin: -16px -22px 0; padding: 16px 22px;
+                                     clip-path: none; }
+  }
+  @media (max-width: 720px) {
+    .paw-bluff { padding: 0 8px; }
+    .paw-day-row, .paw-gas-row, .paw-engine-grid { grid-template-columns: 1fr; }
+    .paw-hero { grid-template-columns: 1fr; grid-template-areas: "left" "vision" "goals";
+                padding: 14px; }
+    .paw-hero-left { flex-wrap: wrap; }
+    .paw-card-split .paw-hero-left { margin: -14px -14px 0; padding: 14px; }
+    .paw-hero-photo img { width: 84px; height: 84px; }
+    .paw-hero-name { font-size: 32px; }
+  }
   /* DataTable dropdown-presentation cells (Competitive Cauldron's Team/
      Captain columns, Built on the Bluff's script-type/pitch-design
      dropdowns): react-select's own bundled CSS sets `.Select { overflow:

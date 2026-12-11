@@ -764,3 +764,30 @@ def test_plan_and_script_rows_isolation_by_player_season_cycle():
                 assert plan["high_day_checklist"] != f"high-day-{j}"
                 assert plan["low_day_checklist"] != f"low-day-{j}"
                 assert plan["mod_day_checklist"] != f"mod-day-{j}"
+
+
+def test_engine_history_skips_numbers_copied_into_the_next_cycle():
+    row = {"metric_key": "IR", "base_value": 50.0, "now_value": 55.0}
+    SR.upsert_engine_metrics(TEST_PID, SEASON, "Fall", [row])
+    SR.upsert_engine_metrics(TEST_PID, SEASON, "Winter", [row])
+    ir = SR.read_engine_history(TEST_PID).query("metric_key == 'IR'")
+    assert list(ir["value"]) == [50.0, 55.0]
+    assert ir["date"].iloc[0] == "2099-08-01"
+    SR.upsert_engine_metrics(TEST_PID, SEASON, "Winter", [{**row, "now_value": 58.0}])
+    ir = SR.read_engine_history(TEST_PID).query("metric_key == 'IR'")
+    assert list(ir["value"]) == [50.0, 55.0, 58.0]
+
+
+def test_saving_a_new_now_value_records_a_dated_reading():
+    def readings():
+        return SR.query_df(f"SELECT metric_key, value FROM {SR.READINGS_TABLE} "
+                           "WHERE player_id = :p", {"p": TEST_PID})
+    rows = [{"metric_key": "IR", "base_value": 50.0, "now_value": 55.0},
+            {"metric_key": "ER", "base_value": 30.0, "now_value": None}]
+    SR.save_all(TEST_PID, SEASON, CYCLE, engine_rows=rows)
+    assert readings().to_dict("records") == [{"metric_key": "IR", "value": 55.0}]
+    SR.save_all(TEST_PID, SEASON, CYCLE, engine_rows=rows)
+    assert len(readings()) == 1
+    rows[0]["now_value"] = 57.5
+    SR.save_all(TEST_PID, SEASON, CYCLE, engine_rows=rows)
+    assert readings().to_dict("records") == [{"metric_key": "IR", "value": 57.5}]

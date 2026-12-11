@@ -146,8 +146,12 @@ def test_render_from_data_shows_only_selected_keys_own_checklist_text():
     is what a caching/staleness bug in `render_from_data` would look like."""
     from app.dashboards.splash_report import layout
 
-    data_a = _minimal_render_data("KEY-A-HIGH-DAY", "KEY-A-LOW-DAY")
-    data_b = _minimal_render_data("KEY-B-HIGH-DAY", "KEY-B-LOW-DAY")
+    # The workday lists left the page (2026-12-11); the player card's vision
+    # and goals are the per-key text it still shows.
+    data_a = _minimal_render_data("", "")
+    data_b = _minimal_render_data("", "")
+    data_a["plan"].update(vision_statement="KEY-A-HIGH-DAY", training_goals="KEY-A-LOW-DAY")
+    data_b["plan"].update(vision_statement="KEY-B-HIGH-DAY", training_goals="KEY-B-LOW-DAY")
 
     out_a = str(layout.render_from_data(data_a, editable=False, is_coach=False))
     out_b = str(layout.render_from_data(data_b, editable=False, is_coach=False))
@@ -1117,3 +1121,37 @@ def test_load_data_for_demo_player_never_reads_trackman(monkeypatch):
     data = layout.load_data(SR.DEMO_PLAYER_ID, "2026/2027", "Fall")
     assert data["profile"]["name"] == "Player Example"
     assert data["kpis"] == SR.DEMO_KPIS
+
+
+def test_player_card_carries_vision_goals_and_goal_progress():
+    from app.dashboards.splash_report import layout
+    data = _minimal_render_data("", "")
+    data["plan"].update(vision_statement="Own the zone", training_goals="FB 92\nFPS 62%")
+    data["scripts"] = [{"script_number": 1, "goal": "FB 92", "measurable": "Max FB",
+                        "script_type": "Velo", "pitch_design_result": ""}]
+    data["pen"] = [{"id": 1, "script_number": 1, "pen_number": 1, "pen_date": "2026-09-01",
+                    "value": 90.1},
+                   {"id": 2, "script_number": 1, "pen_number": 2, "pen_date": "2026-10-01",
+                    "value": 92.4}]
+    def card(editable):
+        return str(layout.player_hero(data["profile"], data["kpis"], data["plan"],
+                                      data["scripts"], data["pen"], editable=editable))
+    view = card(False)
+    assert "Own the zone" in view and "FPS 62%" in view
+    assert "Latest: 92.4 Max FB" in view
+    edit = card(True)
+    assert "splash-vision" in edit and "splash-goals" in edit
+
+
+def test_engine_tab_has_a_trend_card_per_metric_and_gas_lists_flags_worst_first():
+    from app.dashboards.splash_report import layout
+    data = _minimal_render_data("", "")
+    for r in data["engine"]:
+        r["now_value"] = 1.0
+    data["engine"][0]["flag"] = "ok"
+    data["engine"][1]["flag"] = "red"
+    data["engine_history"] = [{"metric_key": "IR", "date": "2026-09-01", "value": 1.0}]
+    out = str(layout.render_from_data(data, editable=False, is_coach=False))
+    assert out.count("paw-engine-card'") == len(SR.ENGINE_METRIC_KEYS)
+    flags = str(layout.engine_flags_card(data["engine"]))
+    assert flags.index("Needs work") < flags.index("On target")

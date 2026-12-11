@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
+import plotly.graph_objects as go
 from dash import dash_table, dcc, html
 from flask_login import current_user
 
@@ -278,7 +279,103 @@ def day_view(player_id, iso: str, *, is_coach: bool) -> html.Div:
             ], style={**_CARD, "borderTop": f"3px solid {CRIMSON}", "marginBottom": "10px"}))
     if is_coach:
         parts.append(_day_editor(player_id, iso, plan))
-    return html.Div(parts)
+    return html.Div([html.Div(parts, style={"minWidth": "0"}),
+                     html.Div([_week_glance(player_id, d), _arm_trend(player_id, d)],
+                              style={"minWidth": "0"})], className="paw-day-row")
+
+
+_FEEL_COLOR = {1: "#c0193a", 2: "#e0663a", 3: "#d9a400", 4: "#6aa84f", 5: "#3E9B5B"}
+
+
+def _week_glance(player_id, d: date) -> html.Div:
+    """Beside the checklist: the selected day's week, one tap per day."""
+    mon = P.monday_of(d)
+    sun = mon + timedelta(days=6)
+    days = P.read_days(player_id, mon, sun)
+    prog = P.progress(player_id, mon, sun)
+    feel = P.arm_feel_log(player_id, mon, sun)
+    kinds: dict[str, str] = {}
+    tiles = []
+    for i in range(7):
+        day = mon + timedelta(days=i)
+        iso = day.isoformat()
+        info = days.get(iso)
+        kind = None
+        if info:
+            kind = kinds.setdefault(info["template"],
+                                    P.get_template(info["template"], player_id)["kind"])
+        done, total = prog.get(iso, (0, 0))
+        pct = round(100 * done / total) if total else None
+        score = feel.get(iso)
+        tiles.append(html.Button([
+            html.Div(_DAYS[i], style={"fontWeight": "bold", "fontSize": "12px",
+                                      "color": CRIMSON if day == date.today() else "#555"}),
+            html.Div(info["template"] if info else "—",
+                     style={"fontFamily": _TEKO, "fontSize": "16px", "lineHeight": "1.05",
+                            "minHeight": "34px"}),
+            html.Div(html.Div(style={"width": f"{pct or 0}%", "height": "100%",
+                                     "background": BLUE}),
+                     style={"height": "5px", "background": "#e4e4e4", "borderRadius": "3px",
+                            "overflow": "hidden", "visibility": "visible" if total else "hidden"}),
+            html.Div([html.Span(f"{pct}%" if pct is not None else ""),
+                      html.Span(str(score) if score else "",
+                                title="Arm feel", style={
+                                    "background": _FEEL_COLOR.get(score, "transparent"),
+                                    "color": "#fff", "borderRadius": "50%", "width": "18px",
+                                    "height": "18px", "lineHeight": "18px",
+                                    "display": "inline-block", "textAlign": "center"})],
+                     style={"display": "flex", "justifyContent": "space-between",
+                            "alignItems": "center", "fontSize": "12px", "marginTop": "3px",
+                            "minHeight": "18px"}),
+        ], id={"type": "prog-week-day", "date": iso}, n_clicks=0, style={
+            "background": "#fff", "cursor": "pointer", "textAlign": "left", "padding": "5px 6px",
+            "border": f"2px solid {CRIMSON if day == d else '#e2e2e2'}",
+            "borderTop": f"4px solid {P.KIND_COLORS.get(kind, '#ddd')}", "borderRadius": "6px",
+            "minWidth": "0"}))
+    return html.Div([
+        html.Div([html.Span("THIS WEEK", style={"fontFamily": _TEKO, "fontSize": "22px"}),
+                  html.Span(f"{mon:%b} {mon.day} – {sun:%b} {sun.day}",
+                            style={"color": "#555", "fontWeight": "bold"})],
+                 style={"display": "flex", "justifyContent": "space-between",
+                        "alignItems": "center"}),
+        html.Div(tiles, style={"display": "grid", "gridTemplateColumns": "repeat(7, 1fr)",
+                               "gap": "4px", "marginTop": "4px"}),
+    ], style={**_CARD, "borderTop": f"3px solid {CRIMSON}", "marginBottom": "10px"})
+
+
+def _arm_trend(player_id, d: date) -> html.Div:
+    """Arm feel for the four weeks up to the selected day."""
+    first = d - timedelta(days=27)
+    log = P.arm_feel_log(player_id, first, d)
+    head = html.Div([html.Span("ARM FEEL · LAST 4 WEEKS", style={"fontFamily": _TEKO,
+                                                                  "fontSize": "22px"}),
+                     html.Span(f"avg {sum(log.values()) / len(log):.1f}" if log else "",
+                               style={"color": "#555", "fontWeight": "bold"})],
+                    style={"display": "flex", "justifyContent": "space-between",
+                           "alignItems": "center"})
+    if not log:
+        body = html.Div("No ratings yet. Rate arm feel on the checklist each throwing day.",
+                        style={"color": "#888", "fontStyle": "italic", "padding": "8px 0"})
+    else:
+        xs = sorted(log)
+        ys = [log[x] for x in xs]
+        fig = go.Figure(go.Scatter(
+            x=xs, y=ys, mode="lines+markers", line=dict(color="#bbb", width=2),
+            marker=dict(size=11, color=[_FEEL_COLOR[y] for y in ys],
+                        line=dict(color="#fff", width=1)),
+            hovertemplate="%{x|%a %b %-d}: %{y}<extra></extra>"))
+        fig.update_layout(
+            height=170, margin=dict(l=26, r=8, t=8, b=24), showlegend=False,
+            paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(255,255,255,0.9)",
+            font=dict(family="Teko, sans-serif", size=13),
+            xaxis=dict(range=[first.isoformat(), (d + timedelta(days=1)).isoformat()],
+                       showgrid=False, tickformat="%b %-d"),
+            yaxis=dict(range=[0.5, 5.5], tickvals=[1, 2, 3, 4, 5], gridcolor="#eee"))
+        body = dcc.Graph(figure=fig, config={"displayModeBar": False},
+                         style={"height": "170px"})
+    return html.Div([head, body, html.Div("1 = sore · 5 = great",
+                                          style={"fontSize": "12px", "color": "#666"})],
+                    style={**_CARD, "borderTop": f"3px solid {CRIMSON}", "marginBottom": "10px"})
 
 
 # --------------------------------- coach tools -----------------------------
@@ -387,6 +484,6 @@ def panels(player_id, *, is_coach: bool) -> list:
         tab_panel("dayplan", html.Div([
             html.Div(day_view(player_id, today, is_coach=is_coach), id="prog-day"),
             _template_editor(player_id) if is_coach else None,
-        ], style={"maxWidth": "720px", "margin": "0 auto"})),
+        ])),
         tab_panel("calendar", [_build_form(player_id) if is_coach else None, calendar]),
     ]

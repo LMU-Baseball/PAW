@@ -18,10 +18,11 @@ module's originating fork report for the pixel analysis.
 """
 from __future__ import annotations
 
-from dash import html
+from dash import dcc, html
 
 from app.data import splash_report as SR
 from app.dashboards.shell import CRIMSON
+from app.dashboards.splash_report import charts
 
 _CUTOUT_SRC = "/static/reports/player-cutout.png"
 _TRACK_COLOR = "#e6e6e6"
@@ -244,3 +245,64 @@ def render(engine_records: list[dict], throws: str | None, *, compact: bool = Fa
     return html.Div(panels, style={"display": "flex", "flexWrap": "wrap",
                                    "justifyContent": "center", "alignItems": "flex-start",
                                    "rowGap": "24px", "columnGap": "20px"})
+
+
+_CARD_TITLES = {"IR": "Internal Strength", "ER": "External Strength", "Scaption": "Scaption",
+                "Grip": "Grip", "IROM": "Internal ROM", "EROM": "External ROM",
+                "ScaptionROM": "Scaption ROM", "TotalArc": "Total Arc"}
+
+
+def _metric_card(key: str, row: dict, history: list[dict], *, mirror: bool) -> html.Div:
+    """One metric (2026-12-11 Build the Engine layout): body region, ring,
+    start -> now, and the trend chart under it."""
+    unit = "°" if key in SR.ROM_METRICS else "lb"
+    flag = row.get("flag")
+    color = _FLAG_COLOR.get(flag, _FLAG_COLOR[None])
+    box = _HAND_BOX if key == "Grip" else _SHOULDER_BOX
+    base, now, delta = row.get("base_value"), row.get("now_value"), row.get("delta")
+    target = (SR.ENGINE_THRESHOLDS.get(key) or {}).get("green")
+
+    def fact(label, value, value_style=None):
+        return html.Div([html.Span(label, className="paw-engine-fact-label"),
+                         html.Span(value, style=value_style or {})],
+                        className="paw-engine-fact")
+
+    if delta is None:
+        change = fact("Change", "—")
+    else:
+        up = delta >= 0
+        change = fact("Change", f"{'▲' if up else '▼'} {abs(delta):g} {unit}",
+                      {"color": "#2e7d32" if up else "#c0193a", "fontWeight": "bold"})
+    facts = html.Div([
+        fact("Start", "—" if base is None else f"{base:g} {unit}"),
+        fact("Now", "—" if now is None else f"{now:g} {unit}", {"fontWeight": "bold"}),
+        change,
+        fact("Target", "TBD" if target is None else f"{target:g}+ {unit}"),
+    ], className="paw-engine-facts")
+    return html.Div([
+        html.Div(_CARD_TITLES.get(key, key), className="paw-engine-card-title"),
+        html.Div([_highlighted_cutout(_mirror_box(box, mirror=mirror), color, size_px=86),
+                  _ring_gauge(now, row.get("d1_baseline"), color, size_px=84),
+                  facts], className="paw-engine-card-top"),
+        dcc.Graph(figure=charts.engine_trend_fig(history, key, unit),
+                  config={"displayModeBar": False}, style={"height": "150px"}),
+    ], className="paw-engine-card", style={"borderTop": f"4px solid {color}"})
+
+
+def metric_cards(engine_records: list[dict], history: list[dict], throws: str | None
+                 ) -> html.Div:
+    """Build the Engine's top half: Strength row and Range of Motion row, four
+    cards each, every card with its own trend over time."""
+    by_key = {r["metric_key"]: r for r in (engine_records or [])}
+    mirror = str(throws).strip().lower().startswith("l")
+
+    def row(title, keys):
+        return html.Div([
+            html.Div(title, className="paw-engine-row-title"),
+            html.Div([_metric_card(k, by_key.get(k, {}), history or [], mirror=mirror)
+                      for k in keys], className="paw-engine-grid"),
+        ])
+
+    return html.Div([row("Strength", SR.STRENGTH_METRICS),
+                     row("Range of Motion", SR.ROM_METRICS)],
+                    id="splash-engine-visual-wrap")

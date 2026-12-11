@@ -75,7 +75,7 @@ def test_checklist_counts_color_boxes_drills_and_work_lines(app):
     P.build_program(PID, MON, 1)
     mon = P.checklist(PID, MON)
     assert mon["kind"] == "moderate" and list(mon["sections"]) == ["Throw"]
-    assert mon["total"] == 12  # the mockup's "12 of 12 boxes"
+    assert mon["total"] == 13  # the mockup's 12 boxes plus hold runners
     tue = P.checklist(PID, MON + timedelta(days=1))
     assert tue["sections"][P.WORK_SECTION][0]["title"] == P.SPRINT_TEST
     assert tue["total"] == 10 + 2
@@ -96,7 +96,7 @@ def test_ticks_arm_feel_and_progress(app):
     with pytest.raises(ValueError):
         P.set_arm_feel(PID, MON, 7)
     prog = P.progress(PID, MON, MON + timedelta(days=6))
-    assert prog[MON.isoformat()] == (1, 12) and prog["2026-12-13"] == (0, 0)
+    assert prog[MON.isoformat()] == (1, 13) and prog["2026-12-13"] == (0, 0)
 
 
 def test_team_template_edit_applies_to_all_and_pitcher_copy_only_to_them(app):
@@ -121,7 +121,7 @@ def test_editing_a_template_keeps_old_ticks_on_the_same_item(app):
     P.toggle_box(PID, MON, catch["id"])
     P.save_template("Moderate", "moderate", [i for i in items if i["title"] != "Warm-up"])
     done, total = P.progress(PID, MON, MON)[MON.isoformat()]
-    assert (done, total) == (1, 11)
+    assert (done, total) == (1, 12)
 
 
 def test_new_template_and_blank_rows_dropped(app):
