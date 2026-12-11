@@ -118,10 +118,16 @@ _INDEX_STRING = """<!DOCTYPE html>
   .paw-show-gas .paw-tab-gas,
   .paw-show-drills .paw-tab-drills { display: block; }
   .paw-bluff { max-width: 1480px; margin: 0 auto; padding: 0 16px; }
-  .paw-day-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr);
-                 gap: 14px; align-items: start; }
+  .paw-day-col { max-width: 1100px; margin: 0 auto; }
+  .paw-day-glance { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+                    gap: 10px; align-items: stretch; }
+  .paw-day-glance > div { margin-bottom: 10px; }
   .paw-gas-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
                  gap: 10px; align-items: start; }
+  .paw-script-grid { display: grid; gap: 14px; align-items: start;
+      grid-template-columns: repeat(auto-fill, minmax(max(280px, calc((100% - 28px) / 3)), 1fr)); }
+  .paw-script-card .dash-spreadsheet-container, .paw-script-card .dash-spreadsheet-inner,
+  .paw-script-card table.cell-table { width: 100% !important; }
   .paw-gas-row .dash-spreadsheet-container, .paw-gas-row .dash-spreadsheet-inner,
   .paw-gas-row table.cell-table { width: 100% !important; }
   /* Build the Engine: one card per metric, four across. */
@@ -168,7 +174,7 @@ _INDEX_STRING = """<!DOCTYPE html>
   .paw-hero-kpi span { font-size: 12px; }
   .paw-hero-label { font-family: Teko, sans-serif; font-size: 16px; letter-spacing: 3px;
                     text-transform: uppercase; margin-bottom: 4px; }
-  .paw-hero-quote { font-family: "Cauldron Script", cursive; font-size: 21px; line-height: 1.3; }
+  .paw-hero-quote { font-size: 18px; font-weight: 600; line-height: 1.35; }
   .paw-hero-goals ul { list-style: none; margin: 0; padding: 0; display: flex;
                        flex-wrap: wrap; gap: 6px; }
   .paw-hero-goal { padding: 4px 12px; border-radius: 16px; font-weight: bold; font-size: 15px; }
@@ -209,7 +215,7 @@ _INDEX_STRING = """<!DOCTYPE html>
   }
   @media (max-width: 720px) {
     .paw-bluff { padding: 0 8px; }
-    .paw-day-row, .paw-gas-row, .paw-engine-grid { grid-template-columns: 1fr; }
+    .paw-day-glance, .paw-gas-row, .paw-engine-grid { grid-template-columns: 1fr; }
     .paw-hero { grid-template-columns: 1fr; grid-template-areas: "left" "vision" "goals";
                 padding: 14px; }
     .paw-hero-left { flex-wrap: wrap; }

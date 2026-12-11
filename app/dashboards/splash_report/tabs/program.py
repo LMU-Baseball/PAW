@@ -17,7 +17,6 @@ from app.dashboards.shell import BLUE, CRIMSON
 from app.data import pitching_program as P
 from app.data import splash_report as SR
 
-WEEKS_SHOWN = 5
 _DAYS = ("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")
 _TEKO = "Teko, Arial, sans-serif"
 _CARD = {"background": "rgba(255,255,255,.96)", "border": "1px solid #ddd", "borderRadius": "8px",
@@ -38,18 +37,23 @@ def can_log(player_id) -> bool:
     return own is not None and not SR.is_demo_player(player_id) and int(own) == int(player_id)
 
 
+def month_of(d: date) -> date:
+    return d.replace(day=1)
+
+
+def shift_month(first: date, months: int) -> date:
+    m = first.month - 1 + months
+    return date(first.year + m // 12, m % 12 + 1, 1)
+
+
 def default_window(player_id, today: date | None = None) -> str:
-    """The first week shown: the program's first week while today is within
-    its first five, otherwise last week (so this week isn't the top row)."""
+    """The month shown first: this month, or the program's first month when
+    it hasn't started yet."""
     today = today or date.today()
-    this_monday = P.monday_of(today)
     start = P.program_start(player_id) if player_id is not None else None
-    if start is not None and P.monday_of(start) <= this_monday < P.monday_of(start) + timedelta(
-            weeks=WEEKS_SHOWN):
-        return P.monday_of(start).isoformat()
-    if start is not None and P.monday_of(start) > this_monday:
-        return P.monday_of(start).isoformat()
-    return (this_monday - timedelta(weeks=1)).isoformat()
+    if start is not None and start > today:
+        return month_of(start).isoformat()
+    return month_of(today).isoformat()
 
 
 def _btn(text, id_, color=BLUE, **style):
@@ -89,39 +93,34 @@ def _cell(iso: str, day: dict | None, prog: tuple[int, int] | None, kind: str | 
 
 
 def calendar_view(player_id, window_start: str, selected: str) -> html.Div:
+    """One month, Monday to Sunday like the program weeks (2026-12-11, Brad:
+    a literal monthly calendar). Days from the months either side fill out
+    the first and last rows, faded."""
     if player_id is None:
         return html.Div("Select a pitcher.")
-    first = date.fromisoformat(window_start)
-    last = first + timedelta(weeks=WEEKS_SHOWN) - timedelta(days=1)
+    month = month_of(date.fromisoformat(window_start))
+    first = P.monday_of(month)
+    last = P.monday_of(shift_month(month, 1) - timedelta(days=1)) + timedelta(days=6)
     days = P.read_days(player_id, first, last)
     prog = P.progress(player_id, first, last)
-    kinds = {}
-    for iso, d in days.items():
-        kinds[iso] = P.get_template(d["template"], player_id)["kind"]
-    start = P.program_start(player_id)
+    kinds = {iso: P.get_template(d["template"], player_id)["kind"] for iso, d in days.items()}
     today = date.today().isoformat()
-
-    head = [html.Div()] + [html.Div(d, style={"textAlign": "center", "fontWeight": "bold",
-                                              "color": "#555", "fontSize": "13px"}) for d in _DAYS]
-    rows = []
-    for w in range(WEEKS_SHOWN):
-        monday = first + timedelta(weeks=w)
-        week_days = [days.get((monday + timedelta(days=i)).isoformat()) for i in range(7)]
-        week_type = next((d["week_type"] for d in week_days if d and d["week_type"]), None)
-        label = [html.Div(f"Week {(monday - P.monday_of(start)).days // 7 + 1}"
-                          if start and monday >= P.monday_of(start) else "—",
-                          style={"fontFamily": _TEKO, "fontSize": "24px", "lineHeight": "1",
-                                 "color": "#161616"}),
-                 html.Div(f"{week_type + ' week · ' if week_type else ''}{monday.month}/{monday.day}",
-                          style={"fontSize": "12px", "color": "#555"})]
-        rows.append(html.Div(label, style={"alignSelf": "center"}))
-        for i in range(7):
-            iso = (monday + timedelta(days=i)).isoformat()
-            rows.append(_cell(iso, days.get(iso), prog.get(iso), kinds.get(iso),
-                              selected=iso == selected, today=iso == today))
-    grid = html.Div(head + rows, style={
-        "display": "grid", "gridTemplateColumns": "84px repeat(7, minmax(96px, 1fr))",
-        "gap": "6px", "minWidth": "780px"})
+    head = [html.Div(d, style={"textAlign": "center", "fontWeight": "bold", "color": "#555",
+                               "fontSize": "13px"}) for d in _DAYS]
+    cells = []
+    for i in range((last - first).days + 1):
+        day = first + timedelta(days=i)
+        iso = day.isoformat()
+        cell = _cell(iso, days.get(iso), prog.get(iso), kinds.get(iso),
+                     selected=iso == selected, today=iso == today)
+        cells.append(cell if day.month == month.month
+                     else html.Div(cell, style={"opacity": "0.45"}))
+    title = html.Div(f"{month:%B %Y}", style={"fontFamily": _TEKO, "fontSize": "28px",
+                                              "textAlign": "center", "lineHeight": "1",
+                                              "marginBottom": "6px"})
+    grid = html.Div(head + cells, style={
+        "display": "grid", "gridTemplateColumns": "repeat(7, minmax(96px, 1fr))",
+        "gap": "6px", "minWidth": "700px"})
     legend = html.Div([html.Span([html.Span(style={
         "display": "inline-block", "width": "12px", "height": "12px", "borderRadius": "3px",
         "background": P.KIND_COLORS[k], "marginRight": "5px", "verticalAlign": "middle"}),
@@ -130,11 +129,11 @@ def calendar_view(player_id, window_start: str, selected: str) -> html.Div:
         style={"fontSize": "13px", "marginTop": "10px"})
     empty = None
     if not days:
-        empty = html.Div("No program for these weeks yet."
+        empty = html.Div("No program this month yet."
                          + (" Use Build program above to lay one down." if
                             getattr(current_user, "is_coach", False) else ""),
                          style={"padding": "8px 0", "fontWeight": "bold", "color": CRIMSON})
-    return html.Div([empty, html.Div(grid, style={"overflowX": "auto"}), legend])
+    return html.Div([title, empty, html.Div(grid, style={"overflowX": "auto"}), legend])
 
 
 # ------------------------------- day checklist -----------------------------
@@ -279,9 +278,11 @@ def day_view(player_id, iso: str, *, is_coach: bool) -> html.Div:
             ], style={**_CARD, "borderTop": f"3px solid {CRIMSON}", "marginBottom": "10px"}))
     if is_coach:
         parts.append(_day_editor(player_id, iso, plan))
-    return html.Div([html.Div(parts, style={"minWidth": "0"}),
-                     html.Div([_week_glance(player_id, d), _arm_trend(player_id, d)],
-                              style={"minWidth": "0"})], className="paw-day-row")
+    # One centered column (2026-12-11, Brad: a side panel left a blank
+    # strip under it), with the week and arm-feel cards side by side up top.
+    glance = html.Div([_week_glance(player_id, d), _arm_trend(player_id, d)],
+                      className="paw-day-glance")
+    return html.Div([parts[0], glance, *parts[1:]])
 
 
 _FEEL_COLOR = {1: "#c0193a", 2: "#e0663a", 3: "#d9a400", 4: "#6aa84f", 5: "#3E9B5B"}
@@ -465,9 +466,9 @@ def panels(player_id, *, is_coach: bool) -> list:
         html.Div([
             html.Span("PROGRAM CALENDAR", style={"fontFamily": _TEKO, "fontSize": "30px",
                                                  "color": CRIMSON}),
-            html.Div([_btn("← Earlier", "prog-prev-weeks", BLUE),
+            html.Div([_btn("← Prev month", "prog-prev-weeks", BLUE),
                       _btn("Today", "prog-today", BLUE),
-                      _btn("Later →", "prog-next-weeks", BLUE)],
+                      _btn("Next month →", "prog-next-weeks", BLUE)],
                      style={"display": "flex", "gap": "6px"}),
         ], style={"display": "flex", "justifyContent": "space-between", "alignItems": "center",
                   "flexWrap": "wrap", "gap": "8px", "marginBottom": "8px"}),
@@ -484,6 +485,6 @@ def panels(player_id, *, is_coach: bool) -> list:
         tab_panel("dayplan", html.Div([
             html.Div(day_view(player_id, today, is_coach=is_coach), id="prog-day"),
             _template_editor(player_id) if is_coach else None,
-        ])),
+        ], className="paw-day-col")),
         tab_panel("calendar", [_build_form(player_id) if is_coach else None, calendar]),
     ]
