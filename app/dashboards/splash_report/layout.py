@@ -693,29 +693,9 @@ def script_card(script_number, script_row: dict, rows: list, *, editable: bool) 
                  style={"marginTop": "6px"}),
         velo_summary_slot,
         *([_script_copy_paste_row(script_number)] if editable else []),
-    # Fixed width (2026-09-14, part of the flex-wrap fix above): without it
-    # the card shrinks to fit its content, and in a shrink-to-fit box a
-    # `width: 100%` child (the Goal/Measurable inputs in edit mode) has
-    # nothing real to resolve 100% against -- a fixed width here gives both
-    # the inputs a real anchor and the flex-wrap row a predictable per-card
-    # size to count columns by. `boxSizing: border-box` makes that width the
-    # card's FULL rendered width (padding included) instead of content plus
-    # 20px of padding on top of it. ONE fixed width for every Type (2026-09-24,
-    # Brad, screenshot: "some [cards] wider and longer than others... is it
-    # possible to have all of the outline boxes be the same size?") -- a
-    # per-Type width (220px for Pitch Design's narrower 4-column table,
-    # 300px for Velo/Execution's Result column, 2026-09-23) looked fine card
-    # by card but ragged side by side in the grid. 280px for all (down from
-    # a first pass at 300px, live-measured in browser same day: the center
-    # grid column is only ~580px wide at a common viewport, so 300px cards
-    # -- needing 614px for just 2 side by side -- never actually shared a
-    # row; each wrapped onto its own line and, centered alone, sat inside a
-    # huge symmetric margin, exactly the "ton of white space" Brad kept
-    # circling in screenshots. 280px fits 2 across in that same 580px
-    # (2*280+14=574).
-    ], style={"backgroundColor": "rgba(255,255,255,0.85)", "borderRadius": "8px",
-              "padding": "10px", "marginBottom": "12px", "width": "280px",
-              "boxSizing": "border-box"})
+    ], className="paw-script-card",
+        style={"backgroundColor": "rgba(255,255,255,0.85)", "borderRadius": "8px",
+               "padding": "10px", "marginBottom": "12px", "boxSizing": "border-box"})
     # ALWAYS rendered (never conditionally omitted) so its Save-form Inputs
     # stay valid targets for `callbacks._script_states()` regardless of
     # which scripts are currently picked in "splash-script-select" --
@@ -865,41 +845,10 @@ def scripts_section(pen_records: list, deleted_pen_records: list, scripts_record
                     value=_scripts_with_data(scripts_records, script_rows),
                     placeholder="Select a script to view or edit...",
                     style={"fontFamily": "Teko, sans-serif", "marginBottom": "8px"}),
-        # `width: "fit-content"` (2026-09-24 round 3, Brad: "still some"
-        # white space to the right even after flex-start): flex-start only
-        # moved the dead margin off a LONE card, it didn't shrink the row's
-        # own box, which still stretched to its full available width (up
-        # to the `maxWidth` cap below) regardless of how few cards that
-        # left trailing background after. fit-content hugs the row to
-        # whatever width its wrapped lines actually use.
-        html.Div(cards, style={"display": "flex", "flexWrap": "wrap",
-                              "justifyContent": "flex-start", "alignItems": "flex-start",
-                              "gap": "14px", "width": "fit-content", "maxWidth": "100%"}),
-    # `maxWidth` (2026-09-24, Brad, first screenshot with the dead area
-    # boxed in): this whole card is a CSS Grid item (`gridArea: "center"`,
-    # see `serve_layout`'s `center_block`), which stretches to the FULL
-    # center column's width by default. Harmless safety cap for a very wide
-    # monitor where that column would otherwise be wider than any
-    # reasonable number of cards needs -- NOT the fix for the main "white
-    # space" bug (that was the 300px card width not actually fitting 2 per
-    # row in the column's real ~580px measured width, see the card-width
-    # comment above), which is why capping this alone didn't visibly help
-    # last round.
-    ], style={"marginTop": "16px", "maxWidth": "880px"})
-    # `maxWidth` on the WHOLE card, not just select_block above (2026-09-24
-    # round 3, Brad: "still some" white space even after the cards row
-    # itself started hugging its content) -- the card is still a CSS Grid
-    # item stretching to the full center column, and the gradient
-    # background (`_CARD`) painted that full width regardless of how
-    # tightly the cards row now fits. 880px (not 950 -- live-measured this
-    # round: on a viewport where the center column happened to render only
-    # ~780px wide, a 950 cap wasn't the binding constraint either and
-    # visibly changed nothing) fits 3 cards across (3*280+2*14=868) with a
-    # little room, which is the actual target -- tight enough to matter on
-    # a wide monitor, wide enough not to force an awkward 2-per-row wrap.
-    # graph_block's Plotly charts are responsive (no fixed width in their
-    # own layout), so capping here just shrinks them slightly on a wide
-    # monitor rather than clipping anything.
+        # 2026-12-11 (Brad): the tab is full width now, so up to three cards
+        # per row stretch to fill it instead of three fixed 280px cards.
+        html.Div(cards, className="paw-script-grid"),
+    ], style={"marginTop": "16px"})
     # `select_block` sits OUTSIDE the card, not inside it (2026-09-24 round
     # 4, Brad, very insistently: "please please please just take a chunk
     # out of the box on the right side... I want just a tiny bit of white

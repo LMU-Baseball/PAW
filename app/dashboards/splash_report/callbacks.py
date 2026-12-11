@@ -906,21 +906,16 @@ def _register_program_callbacks(dash_app) -> None:
         if not _triggered_click():
             return no_update, no_update, no_update
         sel = date.fromisoformat(selected) if selected else today
-        win = date.fromisoformat(window) if window else P.monday_of(today)
-        shown = timedelta(weeks=program.WEEKS_SHOWN)
+        win = program.month_of(date.fromisoformat(window) if window else today)
         if isinstance(trig, dict) and trig.get("type") == "prog-cell":
             return trig["date"], no_update, "dayplan"
         if isinstance(trig, dict) and trig.get("type") == "prog-week-day":
             return trig["date"], no_update, no_update
         if trig in ("prog-prev-day", "prog-next-day"):
             sel += timedelta(days=-1 if trig == "prog-prev-day" else 1)
-            if sel >= win + shown:
-                win = P.monday_of(sel)
-            elif sel < win:
-                win = P.monday_of(sel) - shown + timedelta(weeks=1)
-            return sel.isoformat(), win.isoformat(), no_update
+            return sel.isoformat(), program.month_of(sel).isoformat(), no_update
         if trig in ("prog-prev-weeks", "prog-next-weeks"):
-            win += -shown if trig == "prog-prev-weeks" else shown
+            win = program.shift_month(win, -1 if trig == "prog-prev-weeks" else 1)
             return no_update, win.isoformat(), no_update
         if trig == "prog-today":
             return today.isoformat(), program.default_window(player_id), no_update
@@ -1006,8 +1001,9 @@ def _register_program_callbacks(dash_app) -> None:
             return no_update, "Pick a start week and how many weeks.", no_update, no_update
         n = P.build_program(player_id, start, int(weeks), first,
                             updated_by=getattr(current_user, "id", None))
-        monday = P.monday_of(start).isoformat()
-        return (refresh or 0) + 1, f"Built {n // 7} weeks.", monday, monday
+        monday = P.monday_of(start)
+        return ((refresh or 0) + 1, f"Built {n // 7} weeks.", program.month_of(monday).isoformat(),
+                monday.isoformat())
 
     @dash_app.callback(
         Output("prog-tpl-items", "data"),

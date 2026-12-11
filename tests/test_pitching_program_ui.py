@@ -56,7 +56,17 @@ def test_coach_gets_build_and_day_type_tools_pitcher_does_not(server):
     assert "prog-tpl-items" in coach and "prog-build" in coach and "prog-day-save" in coach
     pitcher = str(_as(server, "p@lmu.edu", lambda: html.Div(program.panels(PID, is_coach=False))))
     assert "prog-tpl-items" not in pitcher and "prog-build" not in pitcher and "prog-day-save" not in pitcher
-    assert "prog-calendar" in pitcher and "Week 1" in pitcher
+    assert "prog-calendar" in pitcher and f"{date.today():%B %Y}" in pitcher
+
+
+def test_calendar_is_a_month_monday_to_sunday(server):
+    with server.app_context(), server.test_request_context():
+        out = str(program.calendar_view(PID, "2027-02-01", "2027-02-10"))
+        assert "February 2027" in out
+        cells = out.count("'type': 'prog-cell'")
+    assert cells == 28  # Feb 2027 starts on a Monday and ends on a Sunday
+    assert program.shift_month(date(2026, 12, 1), 1) == date(2027, 1, 1)
+    assert program.shift_month(date(2027, 1, 1), -1) == date(2026, 12, 1)
 
 
 def test_calendar_shows_day_types_work_and_progress(server):
