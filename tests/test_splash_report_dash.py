@@ -1157,3 +1157,25 @@ def test_engine_tab_has_a_trend_card_per_metric_and_gas_lists_flags_worst_first(
     assert out.count("paw-engine-card'") == len(SR.ENGINE_METRIC_KEYS)
     flags = str(layout.engine_flags_card(data["engine"]))
     assert flags.index("Needs work") < flags.index("On target")
+
+
+def test_new_cycle_shows_the_last_plan_but_not_its_pen_results():
+    from app.dashboards.splash_report import layout
+    pid, season = -999103, "2099/2100"
+    try:
+        SR.upsert_plan(pid, season, "Fall", {"vision_statement": "Carry me"}, updated_by=1)
+        SR.save_pen_results(pid, season, "Fall",
+                            [{"script_number": 1, "pen_date": "2099-09-01", "value": 90.0}])
+        data = layout.load_data(pid, season, "Winter")
+        assert data["plan"]["vision_statement"] == "Carry me"
+        assert data["carried_from"] == "Fall 2099-00"
+        assert data["pen"] == []
+        out = str(layout.render_from_data(data, editable=False, is_coach=True))
+        assert "paw-carried-note" in out
+        assert layout.load_data(pid, season, "Fall")["carried_from"] is None
+    finally:
+        from sqlalchemy import text
+        from app.db import get_engine
+        with get_engine().begin() as conn:
+            for t in (SR.PLANS_TABLE, SR.PEN_TABLE, SR.READINGS_TABLE):
+                conn.execute(text(f"DELETE FROM {t} WHERE player_id = :p"), {"p": pid})

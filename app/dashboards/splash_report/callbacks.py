@@ -70,6 +70,26 @@ def register_callbacks(dash_app) -> None:
             opts[0]["value"] if opts else None)
         return opts, value
 
+    @dash_app.callback(
+        Output("splash-season", "value"), Output("splash-cycle", "value"),
+        Input("splash-plan", "value"),
+        prevent_initial_call=True,
+    )
+    def _on_plan(plan):
+        if not plan or "|" not in plan:
+            return no_update, no_update
+        season, cycle = plan.split("|", 1)
+        return season, cycle
+
+    # Options only, never the value: value -> season -> player would loop.
+    @dash_app.callback(
+        Output("splash-plan", "options"),
+        Input("splash-player", "value"),
+        prevent_initial_call=True,
+    )
+    def _plan_choices(player_id):
+        return layout.plan_options(player_id)
+
     # Player/Season/Cycle change -> re-read the DB into splash-data. Not
     # Input("splash-editing", ...) -- toggling Edit must NOT retrigger this.
     # prevent_initial_call=True: serve_layout() already seeds splash-data for

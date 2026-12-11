@@ -877,24 +877,39 @@ def player_options(*, is_coach: bool, own_trackman_id, season) -> list[dict]:
     return [{"label": SR.DEMO_PLAYER_NAME, "value": SR.DEMO_PLAYER_ID}] + players
 
 
+def plan_options(player_id) -> list[dict]:
+    """The current season+cycle first, then every older plan this pitcher
+    has, newest first. Value is "season|cycle"."""
+    current = (seasons.current_season(), SR.cycle_for_date(date.today()))
+    saved = SR.list_plans(player_id) if player_id is not None else []
+    keys = [current] + [k for k in saved if k != current]
+    return [{"label": SR.plan_label(*k, current=k == current), "value": "|".join(k)}
+            for k in keys]
+
+
 def filters(player_id, season_label, cycle) -> html.Div:
+    """Player + Plan (2026-12-11, Brad: one Plan dropdown instead of Season and
+    Cycle). The Season/Cycle dropdowns stay in the page, hidden, because the
+    page's callbacks read them; the Plan dropdown sets both."""
     is_coach = bool(getattr(current_user, "is_coach", False))
     own = getattr(current_user, "trackman_id", None)
     players = player_options(is_coach=is_coach, own_trackman_id=own, season=season_label)
+    hidden = {"display": "none"}
     return html.Div([
         html.Div([html.Label("Player", style=_LABEL_STYLE),
                   dcc.Dropdown(id="splash-player", options=players, value=player_id,
                               clearable=False, style={"minWidth": "200px"})]),
-        html.Div([html.Label("Season", style=_LABEL_STYLE),
-                  dcc.Dropdown(id="splash-season",
-                              options=[{"label": s, "value": s}
-                                      for s in seasons.available_seasons()],
-                              value=season_label, clearable=False,
-                              style={"minWidth": "140px"})]),
-        html.Div([html.Label("Cycle", style=_LABEL_STYLE),
-                  dcc.Dropdown(id="splash-cycle",
+        html.Div([html.Label("Plan", style=_LABEL_STYLE),
+                  dcc.Dropdown(id="splash-plan", options=plan_options(player_id),
+                              value=f"{season_label}|{cycle}", clearable=False,
+                              searchable=False, style={"minWidth": "210px"})]),
+        html.Div(dcc.Dropdown(id="splash-season",
+                              options=[{"label": x, "value": x}
+                                       for x in seasons.available_seasons()],
+                              value=season_label, clearable=False), style=hidden),
+        html.Div(dcc.Dropdown(id="splash-cycle",
                               options=[{"label": c, "value": c} for c in SR.CYCLES],
-                              value=cycle, clearable=False, style={"minWidth": "130px"})]),
+                              value=cycle, clearable=False), style=hidden),
     ], style={"display": "flex", "gap": "20px", "justifyContent": "center",
              "alignItems": "flex-end", "flexWrap": "wrap", "padding": "12px 16px"})
 
@@ -912,12 +927,23 @@ def load_data(player_id, season_label, cycle) -> dict:
         profile = pitching_caps.pitcher_profile(pid)
         s_b, e_b = seasons.season_bounds(season_label)
         kpis = pitching_caps.range_summary(pid, s_b, e_b)
-    plan = SR.read_plan(pid, season_label, cycle)
-    engine = SR.read_engine_metrics(pid, season_label, cycle)
+    # A cycle with nothing saved yet starts from the newest earlier plan
+    # (2026-12-11): the plan, numbers, gas station and scripts show from it
+    # until a coach saves, which writes them into this cycle. Pen results and
+    # movement are what was thrown, so they never carry over.
+    src = (season_label, cycle)
+    carried_from = None
+    plans = SR.list_plans(pid)
+    if src not in plans:
+        prev = SR.previous_plan(plans, season_label, cycle)
+        if prev:
+            src, carried_from = prev, SR.plan_label(*prev)
+    plan = SR.read_plan(pid, *src)
+    engine = SR.read_engine_metrics(pid, *src)
     engine_history = SR.read_engine_history(pid)
-    gas = SR.read_gas_station(pid, season_label, cycle)
-    scripts = SR.read_scripts(pid, season_label, cycle)
-    script_rows = SR.read_all_script_rows(pid, season_label, cycle)
+    gas = SR.read_gas_station(pid, *src)
+    scripts = SR.read_scripts(pid, *src)
+    script_rows = SR.read_all_script_rows(pid, *src)
     pen = SR.read_pen_results(pid, season_label, cycle)
     deleted_pen = SR.read_deleted_pen_results(pid, season_label, cycle)
     movement = SR.read_all_movement(pid, season_label, cycle)
@@ -930,6 +956,7 @@ def load_data(player_id, season_label, cycle) -> dict:
     videos = {cat: SR.list_videos(cat).to_dict("records") for cat in SR.VIDEO_CATEGORIES}
     return {
         "profile": profile, "kpis": kpis, "plan": plan, "cycle": cycle,
+        "carried_from": carried_from,
         "engine": engine.to_dict("records"),
         "engine_history": engine_history.to_dict("records"),
         "gas": gas.to_dict("records"),
@@ -959,7 +986,11 @@ def render_from_data(data: dict, *, editable: bool, is_coach: bool = False) -> h
     # live on the player card so they follow the player to every tab.
     two_col = {"display": "grid", "gridTemplateColumns": "1fr 1fr", "gap": "10px",
                "alignItems": "start"}
+    carried = data.get("carried_from")
     return html.Div([
+        html.Div(f"New cycle: this is {carried}'s plan until a coach saves it"
+                 + (" (Edit, then Save)." if is_coach else "."),
+                 className="paw-carried-note") if carried else None,
         player_hero(data["profile"], data["kpis"], plan, data.get("scripts", []),
                     data.get("pen", []), editable=editable),
         tab_panel("scripts", scripts_section(
