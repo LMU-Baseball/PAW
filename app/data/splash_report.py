@@ -550,6 +550,41 @@ def cycle_for_date(d=None) -> str:
     return "Spring"
 
 
+def plan_label(season_label: str, cycle: str, *, current: bool = False) -> str:
+    """"Winter 2026-27" -- the Plan dropdown's wording for one season+cycle."""
+    a, b = season_label.split("/")
+    return f"{cycle} {a}-{b[-2:]}" + (" (current)" if current else "")
+
+
+def _plan_start(season_label: str, cycle: str):
+    try:
+        return cycle_bounds(season_label, cycle)[0]
+    except (ValueError, AttributeError):
+        return None
+
+
+def list_plans(player_id) -> list[tuple[str, str]]:
+    """Every (season, cycle) this pitcher has anything saved for, newest
+    first -- the Plan dropdown (2026-12-11, replacing Season + Cycle)."""
+    ensure_tables()
+    sql = " UNION ".join(
+        f"SELECT season_label, cycle FROM {t} WHERE player_id = :p"
+        for t in (PLANS_TABLE, ENGINE_TABLE, GAS_TABLE, SCRIPTS_TABLE, SCRIPT_ROWS_TABLE,
+                  PEN_TABLE))
+    df = query_df(sql, {"p": int(player_id)})
+    plans = {(r["season_label"], r["cycle"]) for _, r in df.iterrows()
+             if _plan_start(r["season_label"], r["cycle"])}
+    return sorted(plans, key=lambda k: _plan_start(*k), reverse=True)
+
+
+def previous_plan(plans: list[tuple[str, str]], season_label: str, cycle: str):
+    """The newest plan that starts before (season, cycle), or None -- what a
+    brand-new cycle starts from, so coaches stop copying Fall into Winter."""
+    start = _plan_start(season_label, cycle)
+    earlier = [k for k in plans if start and _plan_start(*k) < start]
+    return max(earlier, key=lambda k: _plan_start(*k), default=None)
+
+
 def cycle_bounds(season_label: str, cycle: str) -> tuple[str, str]:
     """(start, end) ISO dates for one training `cycle` within a season's
     Aug 1 -> Jul 31 academic year (`app.data.seasons.season_bounds`) --
@@ -1526,8 +1561,16 @@ def save_all(player_id, season_label, cycle, *, plan_fields=None, engine_rows=No
     if plan_fields is not None:
         upsert_plan(player_id, season_label, cycle, plan_fields, updated_by=updated_by)
     if engine_rows is not None:
-        before = {r["metric_key"]: r["now_value"]
-                  for r in read_engine_metrics(player_id, season_label, cycle).to_dict("records")}
+        def _nows(season, cyc):
+            return {r["metric_key"]: r["now_value"]
+                    for r in read_engine_metrics(player_id, season, cyc).to_dict("records")}
+        before = _nows(season_label, cycle)
+        if all(v is None for v in before.values()):
+            # A new cycle saved from the plan it carried over: numbers that
+            # didn't change since then aren't a new test.
+            prev = previous_plan(list_plans(player_id), season_label, cycle)
+            if prev:
+                before = _nows(*prev)
         upsert_engine_metrics(player_id, season_label, cycle, engine_rows, updated_by=updated_by)
         record_engine_readings(player_id, season_label, cycle, engine_rows, before,
                                updated_by=updated_by)

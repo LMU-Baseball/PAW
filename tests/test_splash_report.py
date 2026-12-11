@@ -791,3 +791,22 @@ def test_saving_a_new_now_value_records_a_dated_reading():
     rows[0]["now_value"] = 57.5
     SR.save_all(TEST_PID, SEASON, CYCLE, engine_rows=rows)
     assert readings().to_dict("records") == [{"metric_key": "IR", "value": 57.5}]
+
+
+def test_plans_list_newest_first_and_a_new_cycle_starts_from_the_last_one():
+    SR.upsert_plan(TEST_PID, "2098/2099", "Spring", {"vision_statement": "old"}, updated_by=1)
+    SR.upsert_plan(TEST_PID, SEASON, "Fall", {"vision_statement": "fall"}, updated_by=1)
+    plans = SR.list_plans(TEST_PID)
+    assert plans == [(SEASON, "Fall"), ("2098/2099", "Spring")]
+    assert SR.previous_plan(plans, SEASON, "Winter") == (SEASON, "Fall")
+    assert SR.previous_plan(plans, "2098/2099", "Spring") is None
+    assert SR.plan_label(SEASON, "Winter", current=True) == "Winter 2099-00 (current)"
+
+
+def test_saving_a_carried_plan_does_not_log_unchanged_numbers_as_tests():
+    row = {"metric_key": "IR", "base_value": 50.0, "now_value": 55.0}
+    SR.upsert_engine_metrics(TEST_PID, SEASON, "Fall", [row])
+    SR.save_all(TEST_PID, SEASON, "Winter", engine_rows=[row])
+    n = SR.query_df(f"SELECT COUNT(*) AS n FROM {SR.READINGS_TABLE} WHERE player_id = :p",
+                    {"p": TEST_PID}).iloc[0]["n"]
+    assert n == 0

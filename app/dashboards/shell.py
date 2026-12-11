@@ -118,6 +118,9 @@ _INDEX_STRING = """<!DOCTYPE html>
   .paw-show-gas .paw-tab-gas,
   .paw-show-drills .paw-tab-drills { display: block; }
   .paw-bluff { max-width: 1480px; margin: 0 auto; padding: 0 16px; }
+  .paw-carried-note { background: #fff7e0; border: 1px solid #e6c766; color: #6b5200;
+                      border-radius: 8px; padding: 8px 14px; margin-bottom: 10px;
+                      font-weight: bold; text-align: center; }
   .paw-day-col { max-width: 1100px; margin: 0 auto; }
   .paw-day-glance > div { margin-bottom: 10px; }
   .paw-gas-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
