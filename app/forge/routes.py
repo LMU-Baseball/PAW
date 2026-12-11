@@ -95,6 +95,7 @@ def api_posts(channel_id):
         "now": now.isoformat(),
         "channel": {"id": channel.id, "name": channel.name, "joined": channel.joined,
                     "mine": channel.joined and channel.user_id == current_user.id,
+                    "can_post": F.can_post(current_user, channel),
                     "can_upload": F.can_upload(current_user, channel),
                     "seasons": F.channel_seasons(channel.id)},
         "posts": F.list_posts(channel.id, current_user, season=season, after_id=after,
@@ -107,6 +108,8 @@ def api_posts(channel_id):
 @limiter.limit("60 per minute")
 def api_add_post(channel_id):
     channel = _channel_or_404(channel_id)
+    if not F.can_post(current_user, channel):
+        return _json_error("Players can only comment in their own channel.", 403)
     data = _payload()
     try:
         post = F.add_post(channel.id, current_user, data.get("body", ""),
@@ -149,7 +152,8 @@ def api_toggle_reaction(post_id):
     post = db.session.get(F.ForgePost, post_id)
     if post is None or post.deleted_at is not None:
         abort(404)
-    _channel_or_404(post.channel_id)
+    if not F.can_post(current_user, _channel_or_404(post.channel_id)):
+        return _json_error("Players can only react in their own channel.", 403)
     try:
         F.toggle_reaction(post, current_user, _payload().get("emoji", ""))
     except ValueError as e:
