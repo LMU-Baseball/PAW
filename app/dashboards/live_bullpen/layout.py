@@ -12,6 +12,7 @@ from app.data import seasons
 from app.dashboards import shell
 from app.dashboards.live_bullpen import tables
 from app.dashboards.pitching import selectors
+from app.dashboards.process_board.layout import process_header
 
 _LABEL = {"color": shell.CRIMSON, "fontWeight": "bold", "fontSize": "13px",
           "display": "block", "marginBottom": "4px"}
@@ -98,11 +99,7 @@ def serve_layout():
 
     return html.Div([
         shell.header(back_href="/pitching", back_label="← Pitching"),
-        html.H2("Live Bullpens", style={"textAlign": "center", "color": shell.CRIMSON,
-                                        "fontFamily": "Teko, sans-serif", "fontSize": "40px",
-                                        "margin": "16px 0 0", "letterSpacing": "2px"}),
-        html.P("Game mound, hitter in the box. Coaches enter each pitch; save when the pen is done.",
-               style={"textAlign": "center", "color": "#555", "margin": "2px 12px 6px"}),
+        process_header("LIVE BULLPENS", "Game Mound · Hitter In The Box"),
         filters,
         html.Div(tables.history_line(history), id="lb-history",
                  style={"textAlign": "center", "padding": "10px"}),
