@@ -230,7 +230,9 @@ def test_scripts_section_cards_always_rendered_but_collapsed_by_default():
         s = str(out)
         assert "splash-pen-graph" in s and "splash-pen-compare" in s
         assert "splash-script-select" in s
-        assert "splash-engine-strength-table" in s and "splash-engine-rom-table" in s
+        # The engine grids are only for typing; view mode shows the metric cards.
+        assert ("splash-engine-strength-table" in s) == editable
+        assert ("splash-engine-rom-table" in s) == editable
         for n in range(1, 7):
             assert f"splash-script-wrap-{n}" in s
             assert f"splash-script-rows-{n}" in s  # the pitch table itself, always mounted
