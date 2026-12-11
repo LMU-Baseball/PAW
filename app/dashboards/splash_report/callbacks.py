@@ -848,7 +848,7 @@ def register_callbacks(dash_app) -> None:
     _register_program_callbacks(dash_app)
 
 
-# --------------------- Day Plan & Calendar tab (program) ---------------------
+# --------------------- Day Plan and Calendar tabs (program) ---------------------
 
 def _triggered_click() -> bool:
     """True only for a real click: a re-rendered button also reports a
@@ -863,20 +863,20 @@ def _register_program_callbacks(dash_app) -> None:
     from app.dashboards.splash_report.tabs import program
 
     @dash_app.callback(
-        Output("splash-program-wrap", "style"),
-        Output("splash-plan-wrap", "style"),
+        Output("splash-tabs", "className"),
         Output("splash-plan-controls", "style"),
+        Output("prog-status", "children", allow_duplicate=True),
         Input("splash-tab", "value"),
+        prevent_initial_call=True,
     )
     def _on_tab(tab):
-        show, hide = {"padding": "16px"}, {"display": "none"}
-        if tab == "plan":
-            return hide, {}, {}
-        return show, hide, hide
+        controls = {"display": "none"} if tab in layout.PROGRAM_TABS else {}
+        return f"paw-show-{tab}", controls, ""
 
     @dash_app.callback(
         Output("prog-selected", "data"),
         Output("prog-window", "data"),
+        Output("splash-tab", "value", allow_duplicate=True),
         Input("splash-player", "value"),
         Input({"type": "prog-cell", "date": ALL}, "n_clicks"),
         Input("prog-prev-day", "n_clicks"), Input("prog-next-day", "n_clicks"),
@@ -889,27 +889,27 @@ def _register_program_callbacks(dash_app) -> None:
         trig = ctx.triggered_id
         today = date.today()
         if trig == "splash-player":
-            return today.isoformat(), program.default_window(player_id)
+            return today.isoformat(), program.default_window(player_id), no_update
         if not _triggered_click():
-            return no_update, no_update
+            return no_update, no_update, no_update
         sel = date.fromisoformat(selected) if selected else today
         win = date.fromisoformat(window) if window else P.monday_of(today)
         shown = timedelta(weeks=program.WEEKS_SHOWN)
         if isinstance(trig, dict) and trig.get("type") == "prog-cell":
-            return trig["date"], no_update
+            return trig["date"], no_update, "dayplan"
         if trig in ("prog-prev-day", "prog-next-day"):
             sel += timedelta(days=-1 if trig == "prog-prev-day" else 1)
             if sel >= win + shown:
                 win = P.monday_of(sel)
             elif sel < win:
                 win = P.monday_of(sel) - shown + timedelta(weeks=1)
-            return sel.isoformat(), win.isoformat()
+            return sel.isoformat(), win.isoformat(), no_update
         if trig in ("prog-prev-weeks", "prog-next-weeks"):
             win += -shown if trig == "prog-prev-weeks" else shown
-            return no_update, win.isoformat()
+            return no_update, win.isoformat(), no_update
         if trig == "prog-today":
-            return today.isoformat(), program.default_window(player_id)
-        return no_update, no_update
+            return today.isoformat(), program.default_window(player_id), no_update
+        return no_update, no_update, no_update
 
     @dash_app.callback(
         Output("prog-calendar", "children"),

@@ -1,9 +1,10 @@
-"""Built on the Bluff's Day Plan & Calendar tab: what coaches and pitchers see,
+"""Built on the Bluff's Day Plan and Calendar tabs: what coaches and pitchers see,
 and who can tick boxes. Throwaway SQLite app DB; sandboxed player ids."""
 import json
 from datetime import date, timedelta
 
 import pytest
+from dash import html
 from flask_login import login_user
 
 from app import create_app
@@ -51,10 +52,10 @@ def test_who_can_fill_in_a_checklist(server):
 
 
 def test_coach_gets_build_and_day_type_tools_pitcher_does_not(server):
-    coach = str(_as(server, "coach@lmu.edu", lambda: program.panel(PID, is_coach=True)))
-    assert "prog-coach-tools" in coach and "prog-build" in coach and "prog-day-save" in coach
-    pitcher = str(_as(server, "p@lmu.edu", lambda: program.panel(PID, is_coach=False)))
-    assert "prog-coach-tools" not in pitcher and "prog-day-save" not in pitcher
+    coach = str(_as(server, "coach@lmu.edu", lambda: html.Div(program.panels(PID, is_coach=True))))
+    assert "prog-tpl-items" in coach and "prog-build" in coach and "prog-day-save" in coach
+    pitcher = str(_as(server, "p@lmu.edu", lambda: html.Div(program.panels(PID, is_coach=False))))
+    assert "prog-tpl-items" not in pitcher and "prog-build" not in pitcher and "prog-day-save" not in pitcher
     assert "prog-calendar" in pitcher and "Week 1" in pitcher
 
 
@@ -131,3 +132,38 @@ def test_tick_goes_through_the_page_only_for_the_owner(server):
     assert _tick(_client(server, "p@lmu.edu"), key, day).status_code == 200
     with server.app_context():
         assert P.read_log(PID, day)["checks"] == {key}
+
+
+def test_every_section_is_its_own_tab_in_meeting_order(server):
+    from app.dashboards.splash_report import layout
+    assert [label for _, label in layout.TABS] == [
+        "Day Plan", "Calendar", "Athlete Goals", "Bullpen Scripts", "Build the Engine",
+        "Gas Station", "Drills", "Workday Checklists"]
+    page = str(_as(server, "coach@lmu.edu", layout.serve_layout))
+    for key, _ in layout.TABS:
+        assert f"paw-tab-panel paw-tab-{key}" in page
+    assert "paw-show-dayplan" in page
+
+
+def test_tapping_a_calendar_day_opens_the_day_plan_tab(server):
+    import app.dashboards.splash_report.callbacks as cb_module  # noqa: F401
+    c = _client(server, "p@lmu.edu")
+    deps = c.get("/dash/splash_report/_dash-dependencies").get_json()
+    nav = next(d for d in deps if any('"prog-cell"' in i["id"] for i in d["inputs"]))
+    assert "splash-tab.value" in nav["output"]
+    day = P.monday_of(date.today()).isoformat()
+    cell = {"date": day, "type": "prog-cell"}
+    outs = [o.rsplit(".", 1) for o in nav["output"].strip(".").split("...")]
+    body = {"output": nav["output"],
+            "outputs": [{"id": i.split("@")[0], "property": p} for i, p in outs],
+            "inputs": [{"id": "splash-player", "property": "value", "value": PID},
+                       [{"id": cell, "property": "n_clicks", "value": 1}],
+                       *[{"id": i, "property": "n_clicks", "value": 0} for i in (
+                           "prog-prev-day", "prog-next-day", "prog-prev-weeks",
+                           "prog-next-weeks", "prog-today")]],
+            "state": [{"id": "prog-selected", "property": "data", "value": day},
+                      {"id": "prog-window", "property": "data", "value": day}],
+            "changedPropIds": [json.dumps(cell, separators=(",", ":")) + ".n_clicks"]}
+    r = c.post("/dash/splash_report/_dash-update-component", json=body).get_json()
+    assert r["response"]["splash-tab"]["value"] == "dayplan"
+    assert r["response"]["prog-selected"]["data"] == day
