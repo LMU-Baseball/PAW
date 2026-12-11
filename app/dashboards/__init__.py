@@ -36,6 +36,10 @@ def register_dashboards(server):
     build_process_board_dash(server)
     from app.dashboards.hitter_process_board.index import build_hitter_process_board_dash
     build_hitter_process_board_dash(server)
+    from app.dashboards.catcher_framing_board.index import build_catcher_framing_board_dash
+    build_catcher_framing_board_dash(server)
+    from app.dashboards.catcher_stealing_board.index import build_catcher_stealing_board_dash
+    build_catcher_stealing_board_dash(server)
     from app.dashboards.splash_report.index import build_splash_report_dash
     build_splash_report_dash(server)
     _serialize_dash_setup(server)

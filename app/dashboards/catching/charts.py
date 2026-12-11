@@ -54,17 +54,44 @@ def _base_axes(fig, row=None, col=None):
 
 
 def _hover_texts(sub: pd.DataFrame) -> list[str]:
-    """Per-point hover strings: Velo/BatSide/PitchSide/PitchSpeed/PitchCall
-    (legacy hover fields), built defensively so a missing column never raises."""
+    """Per-point pitch details, built defensively for each source dataset."""
     n = len(sub)
     velo = sub["rel_speed"] if "rel_speed" in sub.columns else None
     bat_side = sub["batter_side"] if "batter_side" in sub.columns else None
     pitcher_throws = sub["pitcher_throws"] if "pitcher_throws" in sub.columns else None
     pitch_speed = sub["PitchSpeed"] if "PitchSpeed" in sub.columns else None
     pitch_call = sub["pitch_call"] if "pitch_call" in sub.columns else None
+    game_date = sub["game_date"] if "game_date" in sub.columns else None
+    game_id = sub["game_id"] if "game_id" in sub.columns else None
+    inning = sub["inning"] if "inning" in sub.columns else None
+    balls = sub["balls"] if "balls" in sub.columns else None
+    strikes = sub["strikes"] if "strikes" in sub.columns else None
+    pitch_no = sub["pitch_no"] if "pitch_no" in sub.columns else None
+    batter_name = sub["batter_name"] if "batter_name" in sub.columns else None
+    pitcher_name = sub["pitcher_name"] if "pitcher_name" in sub.columns else None
+    pitch_type = sub["tagged_pitch_type"] if "tagged_pitch_type" in sub.columns else None
+    game_type = sub["game_type"] if "game_type" in sub.columns else None
     out = []
     for i in range(n):
         lines = []
+        if game_date is not None and pd.notna(game_date.iloc[i]):
+            lines.append(f"Date: {game_date.iloc[i]}")
+        if game_id is not None and pd.notna(game_id.iloc[i]):
+            lines.append(f"Game: {game_id.iloc[i]}")
+        if game_type is not None and pd.notna(game_type.iloc[i]):
+            lines.append(f"Game type: {game_type.iloc[i]}")
+        if inning is not None and pd.notna(inning.iloc[i]):
+            lines.append(f"Inning: {inning.iloc[i]}")
+        if pitch_no is not None and pd.notna(pitch_no.iloc[i]):
+            lines.append(f"Pitch: {pitch_no.iloc[i]}")
+        if batter_name is not None and pd.notna(batter_name.iloc[i]):
+            lines.append(f"Batter: {batter_name.iloc[i]}")
+        if pitcher_name is not None and pd.notna(pitcher_name.iloc[i]):
+            lines.append(f"Pitcher: {pitcher_name.iloc[i]}")
+        if balls is not None and strikes is not None and pd.notna(balls.iloc[i]) and pd.notna(strikes.iloc[i]):
+            lines.append(f"Count: {int(balls.iloc[i])}-{int(strikes.iloc[i])}")
+        if pitch_type is not None and pd.notna(pitch_type.iloc[i]):
+            lines.append(f"Pitch type: {pitch_type.iloc[i]}")
         if velo is not None:
             v = velo.iloc[i]
             if pd.notna(v):

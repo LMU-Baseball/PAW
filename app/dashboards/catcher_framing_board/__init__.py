@@ -1,0 +1,1 @@
+"""Catcher framing leaderboard dashboard."""
