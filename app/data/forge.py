@@ -209,9 +209,16 @@ def ensure_columns(engine=None) -> None:
 
 # --- permissions ---
 
-def can_upload(user, channel: ForgeChannel) -> bool:
+def can_post(user, channel: ForgeChannel) -> bool:
+    """Coaches write anywhere; a player writes (messages, replies, reactions,
+    uploads) only in their own channel. Coaches decided 2026-12-10 that players
+    read every channel but can't comment on each other's."""
     return bool(user.is_authenticated and
                 (user.is_coach or (channel.joined and channel.user_id == user.id)))
+
+
+def can_upload(user, channel: ForgeChannel) -> bool:
+    return can_post(user, channel)
 
 
 def can_delete(user, post: ForgePost) -> bool:
@@ -219,7 +226,8 @@ def can_delete(user, post: ForgePost) -> bool:
 
 
 def can_edit(user, post: ForgePost) -> bool:
-    return bool(user.is_authenticated and user.id == post.author_id and post.deleted_at is None)
+    return bool(user.is_authenticated and user.id == post.author_id and post.deleted_at is None
+                and can_post(user, db.session.get(ForgeChannel, post.channel_id)))
 
 
 # --- channels ---

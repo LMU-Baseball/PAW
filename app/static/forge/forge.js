@@ -96,6 +96,8 @@
       .catch((e) => alertNote(e.message));
   }
 
+  function canPost() { return !!(state.channel && state.channel.can_post); }
+
   function reactionsRow(post) {
     const row = el("div", "fr");
     if (post.deleted || !post.reactions || !post.reactions.length) return row;
@@ -106,9 +108,11 @@
       chip.setAttribute("aria-pressed", r.mine ? "true" : "false");
       chip.appendChild(el("span", "e", r.emoji));
       chip.appendChild(el("span", "n", String(r.count)));
-      chip.addEventListener("click", () => react(post.id, r.emoji));
+      if (canPost()) chip.addEventListener("click", () => react(post.id, r.emoji));
+      else chip.disabled = true;
       row.appendChild(chip);
     }
+    if (!canPost()) return row;
     const add = el("button", "fr-chip fr-add", "+");
     add.type = "button";
     add.title = "Add a reaction";
@@ -220,7 +224,7 @@
     meta.appendChild(document.createTextNode(fmtTime(post.created_at, refIso)));
     if (post.edited) meta.appendChild(el("span", "fp-edited", "(edited)"));
     const editing = state.editing && state.editing.id === post.id;
-    if (!post.deleted) {
+    if (!post.deleted && canPost()) {
       const rb = el("button", "fp-del fp-react", "React");
       rb.type = "button";
       rb.addEventListener("click", () => openPicker(rb, (emoji) => react(post.id, emoji)));
@@ -400,7 +404,7 @@
         const vb = videoBlock(post);
         videoEl = vb.video;
         body.appendChild(vb.wrap);
-        if (vb.tools) {
+        if (vb.tools && canPost()) {
           const stamp = el("button", null, "+ Comment at current time");
           stamp.type = "button";
           stamp.addEventListener("click", () => openReply(body, post.id, fmtClock(videoEl.currentTime) + " "));
@@ -415,7 +419,7 @@
         kid.body.appendChild(reactionsRow(c));
         thread.appendChild(kid.row);
       }
-      if (!post.deleted) {
+      if (!post.deleted && canPost()) {
         const reply = el("button", "fc-reply", "Reply");
         reply.type = "button";
         reply.addEventListener("click", () => openReply(body, post.id, ""));
@@ -497,7 +501,7 @@
     state.editing = null;
     state.season = cfg.season;
     $("forge").classList.add("open");
-    $("forge-compose").hidden = false;
+    $("forge-compose").hidden = true;
     $("forge-feed").textContent = "";
     $("forge-feed").appendChild(el("p", "forge-empty", "Loading…"));
     const c = state.channels.find((x) => x.id === id);
@@ -533,6 +537,7 @@
         sel.hidden = d.channel.seasons.length < 2;
         state.scrollToEnd = true;
       }
+      $("forge-compose").hidden = !d.channel.can_post;
       const ub = $("forge-upload-btn");
       ub.hidden = !(d.channel.can_upload && cfg.uploads_enabled);
       $("forge-note").textContent = d.channel.can_upload && !cfg.uploads_enabled

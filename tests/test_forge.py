@@ -207,14 +207,41 @@ def test_unknown_channel_is_404(app):
 
 # --- messaging permissions ---
 
-def test_player_can_read_and_comment_in_another_pitchers_channel(app):
+def test_player_reads_but_cannot_comment_or_react_in_another_pitchers_channel(app):
     a, b = Client(app, "a@lmu.edu"), Client(app, "b@lmu.edu")
     chan_a = _chan(app, "a@lmu.edu")
     top = _say(a, chan_a, "Threw 40 today")
-    _say(b, chan_a, "nice", parent=top["id"])
-    posts = b.get(f"/forge/api/channels/{chan_a}/posts").json["posts"]
-    assert [(p["body"], p["parent_id"]) for p in posts] == [("Threw 40 today", None),
-                                                           ("nice", top["id"])]
+    assert b.post(f"/forge/api/channels/{chan_a}/posts", {"body": "lol"}).status_code == 403
+    assert b.post(f"/forge/api/channels/{chan_a}/posts",
+                  {"body": "nice", "parent_id": top["id"]}).status_code == 403
+    assert b.post(f"/forge/api/posts/{top['id']}/reactions",
+                  {"emoji": F.EMOJIS[0]}).status_code == 403
+    seen = b.get(f"/forge/api/channels/{chan_a}/posts").json
+    assert [p["body"] for p in seen["posts"]] == ["Threw 40 today"]
+    assert seen["posts"][0]["reactions"] == []
+    assert seen["channel"]["can_post"] is False
+    assert a.get(f"/forge/api/channels/{chan_a}/posts").json["channel"]["can_post"] is True
+
+
+def test_coach_comments_and_reacts_in_any_channel(app):
+    a, coach = Client(app, "a@lmu.edu"), Client(app, "coach@lmu.edu")
+    chan_a = _chan(app, "a@lmu.edu")
+    top = _say(a, chan_a, "Threw 40 today")
+    _say(coach, chan_a, "nice", parent=top["id"])
+    assert coach.post(f"/forge/api/posts/{top['id']}/reactions",
+                      {"emoji": F.EMOJIS[0]}).status_code == 200
+    assert coach.get(f"/forge/api/channels/{chan_a}/posts").json["channel"]["can_post"] is True
+
+
+def test_player_cannot_edit_an_old_comment_left_in_another_channel(app):
+    b = Client(app, "b@lmu.edu")
+    chan_a = _chan(app, "a@lmu.edu")
+    with app.app_context():
+        old = F.add_post(chan_a, db.session.get(User, _uid(app, "b@lmu.edu")), "from before the rule")
+        old_id = old.id
+    assert b.get(f"/forge/api/channels/{chan_a}/posts").json["posts"][0]["can_edit"] is False
+    assert b.patch(f"/forge/api/posts/{old_id}", {"body": "changed"}).status_code == 403
+    assert b.delete(f"/forge/api/posts/{old_id}").status_code == 200
 
 
 def test_writes_need_csrf_token(app):
@@ -232,12 +259,12 @@ def test_empty_and_oversized_messages_rejected(app):
 
 
 def test_reply_must_target_a_top_level_post_in_the_same_channel(app):
-    a = Client(app, "a@lmu.edu")
+    a, coach = Client(app, "a@lmu.edu"), Client(app, "coach@lmu.edu")
     chan_a, chan_b = _chan(app, "a@lmu.edu"), _chan(app, "b@lmu.edu")
     top = _say(a, chan_a, "top")
     reply = _say(a, chan_a, "reply", parent=top["id"])
-    assert a.post(f"/forge/api/channels/{chan_b}/posts",
-                  {"body": "x", "parent_id": top["id"]}).status_code == 400
+    assert coach.post(f"/forge/api/channels/{chan_b}/posts",
+                      {"body": "x", "parent_id": top["id"]}).status_code == 400
     assert a.post(f"/forge/api/channels/{chan_a}/posts",
                   {"body": "x", "parent_id": reply["id"]}).status_code == 400
 
@@ -749,7 +776,7 @@ def test_players_only_get_unread_badges_on_their_own_channel(app):
         return {ch["id"]: ch["unread"] for ch in client.get("/forge/api/channels").json["channels"]}
 
     assert badges(a)[mine] == 1 and badges(a)[other] == 0
-    _say(a, other, "player comment")
+    _say(Client(app, "b@lmu.edu"), other, "player comment")
     assert badges(coach)[other] == 1
 
 
@@ -853,7 +880,7 @@ def test_page_has_one_upload_button_for_any_file(app):
 # --- reactions ---
 
 def test_reacting_twice_with_the_same_emoji_takes_it_back(app):
-    a, b = Client(app, "a@lmu.edu"), Client(app, "b@lmu.edu")
+    a, b = Client(app, "a@lmu.edu"), Client(app, "coach@lmu.edu")
     chan = _chan(app, "a@lmu.edu")
     p = _say(a, chan, "new grip today")
     thumbs, fire = F.EMOJIS[0], F.EMOJIS[2]
@@ -863,7 +890,7 @@ def test_reacting_twice_with_the_same_emoji_takes_it_back(app):
     assert r.status_code == 200
     seen = b.get(f"/forge/api/channels/{chan}/posts").json["posts"][0]["reactions"]
     assert [(x["emoji"], x["count"], x["mine"], x["names"]) for x in seen] == [
-        (thumbs, 2, True, [PITCHER_A, PITCHER_B]), (fire, 1, True, [PITCHER_B])]
+        (thumbs, 2, True, [PITCHER_A, "Sean Coach"]), (fire, 1, True, ["Sean Coach"])]
     r = b.post(f"/forge/api/posts/{p['id']}/reactions", {"emoji": thumbs})
     assert [(x["emoji"], x["count"], x["mine"]) for x in r.json["post"]["reactions"]] == [
         (thumbs, 1, False), (fire, 1, True)]
@@ -889,7 +916,7 @@ def test_reactions_dont_count_as_unread(app):
 
 
 def test_reaction_must_be_from_the_picker_and_post_not_deleted(app):
-    a, b = Client(app, "a@lmu.edu"), Client(app, "b@lmu.edu")
+    a, b = Client(app, "a@lmu.edu"), Client(app, "coach@lmu.edu")
     chan = _chan(app, "a@lmu.edu")
     p = _say(a, chan, "hello")
     assert b.post(f"/forge/api/posts/{p['id']}/reactions", {"emoji": "lol"}).status_code == 400
