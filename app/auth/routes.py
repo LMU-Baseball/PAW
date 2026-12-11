@@ -11,7 +11,7 @@ from flask import (Blueprint, current_app, flash, redirect, render_template, req
                    session, url_for)
 from flask_login import current_user, login_required, login_user, logout_user
 from flask_wtf import FlaskForm
-from wtforms import PasswordField, SelectMultipleField, StringField, SubmitField
+from wtforms import BooleanField, PasswordField, SelectMultipleField, StringField, SubmitField
 from wtforms.validators import DataRequired, EqualTo, Length, ValidationError
 from wtforms.widgets import CheckboxInput, ListWidget
 
@@ -143,6 +143,11 @@ class AccountForm(FlaskForm):
     name = StringField("Name", validators=[DataRequired(), Length(max=255), _full_name])
     player_type = _player_type_field()
     submit = SubmitField("Save")
+
+
+class DigestForm(FlaskForm):
+    digest = BooleanField("Email me new Forge messages at 5 PM and 10 PM")
+    save_digest = SubmitField("Save email setting")
 
 
 class SignOutEverywhereForm(FlaskForm):
@@ -373,8 +378,23 @@ def account():
             db.session.commit()
             flash("Saved.", "info")
             return redirect(url_for("auth.account"))
-    return render_template("auth/account.html", form=form,
+    from app.data import forge_digest
+    digest_form = None
+    if forge_digest.gets_digests(user):
+        digest_form = DigestForm(digest=not forge_digest.is_muted(user.id))
+    return render_template("auth/account.html", form=form, digest_form=digest_form,
                            signout_form=SignOutEverywhereForm())
+
+
+@auth_bp.route("/account/forge-digest", methods=["POST"])
+@login_required
+def forge_digest_setting():
+    from app.data import forge_digest
+    form = DigestForm()
+    if form.validate_on_submit():
+        forge_digest.set_muted(current_user.id, not form.digest.data)
+        flash("Forge emails turned on." if form.digest.data else "Forge emails turned off.", "info")
+    return redirect(url_for("auth.account"))
 
 
 @auth_bp.route("/account/sign-out-everywhere", methods=["POST"])

@@ -28,6 +28,20 @@
     <div style="margin-top: 16px;">{{ form.submit(class="btn") }}</div>
   </form>
 
+  {% if digest_form %}
+  <h3 style="margin: 28px 0 6px;">Forge emails</h3>
+  <form method="post" action="{{ url_for('auth.forge_digest_setting') }}">
+    {{ digest_form.hidden_tag() }}
+    <label style="display: flex; align-items: center; gap: 6px; font-weight: normal; margin: 4px 0 10px;">
+      {{ digest_form.digest(style="width: auto; margin: 0;") }} {{ digest_form.digest.label.text }}
+    </label>
+    <div style="font-size: 13px; color: #666; margin-bottom: 8px;">
+      Only sent when there's something new you haven't read.
+    </div>
+    {{ digest_form.save_digest(class="btn") }}
+  </form>
+  {% endif %}
+
   <h3 style="margin: 28px 0 6px;">Password</h3>
   <a class="btn" href="{{ url_for('auth.change_password') }}" style="display: inline-block; text-decoration: none;">Change password</a>
 
