@@ -274,8 +274,9 @@ def sync_channels() -> list[ForgeChannel]:
     for channel in ForgeChannel.query.filter(ForgeChannel.user_id.isnot(None)).all():
         if channel.user.role == "player" and channel.user.player_type is None:
             channel.user.player_type = "pitcher"
-    pitchers = User.query.filter(User.role == "player", User.is_active.is_(True),
-                                 User.player_type.in_(PITCHER_TYPES)).all()
+    pitchers = User.query.filter(User.is_active.is_(True), db.or_(
+        db.and_(User.role == "player", User.player_type.in_(PITCHER_TYPES)),
+        User.role == "recruit")).all()
     owned = {c.user_id: c for c in ForgeChannel.query.filter(
         ForgeChannel.user_id.in_([u.id for u in pitchers])).all()} if pitchers else {}
     channels = []
@@ -297,22 +298,44 @@ def sandbox_channel() -> ForgeChannel:
     return ch
 
 
+def is_recruit_channel(channel: ForgeChannel) -> bool:
+    return channel.user is not None and channel.user.role == "recruit"
+
+
 def can_view(user, channel: ForgeChannel) -> bool:
-    return bool(user.is_authenticated and (user.is_coach or not channel.is_sandbox))
+    """Coaches see every channel. A recruit sees only their own. Players see
+    the team's pitcher channels, but not the coach test channel or recruits'."""
+    if not user.is_authenticated:
+        return False
+    if user.is_coach:
+        return True
+    if getattr(user, "is_recruit", False):
+        return channel.user_id == user.id
+    return not channel.is_sandbox and not is_recruit_channel(channel)
 
 
 def get_channel(channel_id: int) -> ForgeChannel | None:
     return db.session.get(ForgeChannel, channel_id)
 
 
-def channels_for(viewer) -> list[dict]:
-    """The pitcher channels, with the coach-only test channel first for
-    coaches. Coaches get unread badges on every channel; players only on
-    their own, so they aren't clicking through teammates' channels just to
-    clear badges."""
-    channels = sync_channels()
-    if viewer.is_coach:
-        channels = [sandbox_channel()] + channels
+GROUPS = ("team", "recruits")
+
+
+def channels_for(viewer, group: str = "team") -> list[dict]:
+    """The team's pitcher channels, with the coach-only test channel first for
+    coaches; or, for a coach asking for group="recruits", the recruits'
+    channels. A recruit only ever gets their own channel. Coaches get unread
+    badges on every channel; players only on their own, so they aren't
+    clicking through teammates' channels just to clear badges."""
+    synced = sync_channels()
+    if getattr(viewer, "is_recruit", False):
+        channels = [c for c in synced if c.user_id == viewer.id]
+    elif viewer.is_coach and group == "recruits":
+        channels = [c for c in synced if is_recruit_channel(c)]
+    else:
+        channels = [c for c in synced if not is_recruit_channel(c)]
+        if viewer.is_coach:
+            channels = [sandbox_channel()] + channels
     unread = unread_counts(viewer.id)
     out = []
     for c in channels:
@@ -484,6 +507,12 @@ def unread_counts(user_id: int) -> dict[int, int]:
         if post_id > reads.get(channel_id, 0):
             counts[channel_id] = counts.get(channel_id, 0) + 1
     return counts
+
+
+def recruit_unread(viewer) -> int:
+    """Unread posts across every recruit channel, for the coaches' Recruits switch."""
+    recruit_ids = {c.id for c in sync_channels() if is_recruit_channel(c)}
+    return sum(n for cid, n in unread_counts(viewer.id).items() if cid in recruit_ids)
 
 
 def total_unread(user_id: int) -> int:

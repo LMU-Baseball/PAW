@@ -999,3 +999,61 @@ def test_pitching_hub_cards_in_coaches_order(app):
               "Bullpen Dashboard", "Game Log", "Postgame Reports", "Bullpen Reports", "The Forge"]
     positions = [html.index(t) for t in titles]
     assert positions == sorted(positions)
+
+
+# --- recruits (2026-12-10): Forge-only accounts with their own channel ---
+
+def _recruit(app, email="rec@gmail.com", name="Rec Ruit"):
+    with app.app_context():
+        u = User(email=email, name=name, role="recruit")
+        u.set_password("password123")
+        db.session.add(u)
+        db.session.commit()
+    return _chan(app, email)
+
+
+def _names(client, group=None):
+    url = "/forge/api/channels" + (f"?group={group}" if group else "")
+    return [c["name"] for c in client.get(url).json["channels"]]
+
+
+def test_recruit_gets_a_channel_listed_only_under_recruits_for_coaches(app):
+    _recruit(app)
+    coach, a = Client(app, "coach@lmu.edu"), Client(app, "a@lmu.edu")
+    assert "Rec Ruit" not in _names(coach) and "Rec Ruit" not in _names(a)
+    assert _names(coach, "recruits") == ["Rec Ruit"]
+    assert "Rec Ruit" not in _names(a, "recruits") and PITCHER_A in _names(a, "recruits")
+
+
+def test_recruit_sees_and_writes_only_their_own_channel(app):
+    mine = _recruit(app)
+    other = _recruit(app, "rec2@gmail.com", "Two Recruit")
+    rec = Client(app, "rec@gmail.com")
+    assert rec.cfg["is_recruit"] is True and rec.cfg["is_coach"] is False
+    assert _names(rec) == ["Rec Ruit"] and _names(rec, "recruits") == ["Rec Ruit"]
+    _say(rec, mine, "Threw my first pen at school")
+    assert rec.get(f"/forge/api/channels/{_chan(app, 'a@lmu.edu')}/posts").status_code == 404
+    assert rec.get(f"/forge/api/channels/{other}/posts").status_code == 404
+    assert rec.get(f"/forge/api/channels/{_sandbox_id(app)}/posts").status_code == 404
+
+
+def test_players_cannot_open_a_recruit_channel(app):
+    chan = _recruit(app)
+    a = Client(app, "a@lmu.edu")
+    assert a.get(f"/forge/api/channels/{chan}/posts").status_code == 404
+    assert a.post(f"/forge/api/channels/{chan}/posts", {"body": "hi"}).status_code == 404
+
+
+def test_coach_writes_in_a_recruit_channel_and_sees_the_unread_count(app):
+    chan = _recruit(app)
+    coach, rec = Client(app, "coach@lmu.edu"), Client(app, "rec@gmail.com")
+    _say(coach, chan, "Welcome to LMU")
+    _say(rec, chan, "Thanks coach")
+    assert coach.get("/forge/api/channels").json["recruit_unread"] == 1
+    assert "recruit_unread" not in rec.get("/forge/api/channels").json
+
+
+def test_coaches_page_has_the_team_recruits_switch_players_dont(app):
+    coach = Client(app, "coach@lmu.edu").c.get("/forge/").data
+    player = Client(app, "a@lmu.edu").c.get("/forge/").data
+    assert b'id="forge-group"' in coach and b'id="forge-group"' not in player

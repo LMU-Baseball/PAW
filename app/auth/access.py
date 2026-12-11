@@ -19,6 +19,36 @@ def role_required(*roles):
     return decorator
 
 
+# Where a recruit may go: The Forge, signing in/out and their own account
+# pages. Everything else (dashboards, boards, reports, video) sends them to
+# their Forge channel -- coaches decided 2026-12-10 that recruits get no pitch
+# data, so they can't pass it to another program if they decommit.
+_RECRUIT_BLUEPRINTS = {"forge"}
+_RECRUIT_AUTH_ENDPOINTS = {
+    "auth.login", "auth.logout", "auth.account", "auth.sign_out_everywhere",
+    "auth.change_password", "auth.verify_email", "auth.resend_verification",
+    "auth.forgot_password", "auth.reset_password", "auth.login_code",
+}
+
+
+def recruit_allowed(endpoint: str | None, blueprint: str | None) -> bool:
+    return (endpoint == "static" or blueprint in _RECRUIT_BLUEPRINTS
+            or endpoint in _RECRUIT_AUTH_ENDPOINTS)
+
+
+def register_recruit_guard(server) -> None:
+    @server.before_request
+    def _recruits_stay_in_the_forge():
+        from flask import jsonify, redirect, request, url_for
+        if not (current_user.is_authenticated and getattr(current_user, "is_recruit", False)):
+            return None
+        if recruit_allowed(request.endpoint, request.blueprint):
+            return None
+        if request.method == "GET" and "/_dash-" not in request.path:
+            return redirect(url_for("forge.index"))
+        return jsonify({"error": "Recruit accounts only have access to The Forge."}), 403
+
+
 def account_admin_required(view):
     """Account management (/accounts): coaches on the PAW_ACCOUNT_ADMINS list."""
     @wraps(view)

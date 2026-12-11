@@ -19,7 +19,9 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from app.extensions import db, login_manager
 
-ROLES = ("player", "coach")
+# "recruit" (2026-12-10 meeting): a committed recruit with a Forge-only login --
+# their own channel and nothing else (no pitch data, boards or reports).
+ROLES = ("player", "coach", "recruit")
 # What a player told us at sign-up; NULL for coaches and accounts made before
 # it was asked. Pitchers ("pitcher"/"both") get a Forge channel.
 PLAYER_TYPES = ("position", "pitcher", "both")
@@ -131,6 +133,10 @@ class User(UserMixin, db.Model):
     @property
     def is_coach(self) -> bool:
         return self.role == "coach"
+
+    @property
+    def is_recruit(self) -> bool:
+        return self.role == "recruit"
 
     @property
     def can_manage_accounts(self) -> bool:

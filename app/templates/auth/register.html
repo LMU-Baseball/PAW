@@ -11,15 +11,15 @@
     <label for="email">Email</label>
     {{ form.email(id="email", type="text") }}
     {% for e in form.email.errors %}<div class="flash error">{{ e }}</div>{% endfor %}
-    <label for="team_code">Team / coach code</label>
+    <label for="team_code">Sign-up code</label>
     {{ form.team_code(id="team_code", type="text") }}
     <div style="font-size: 13px; color: #666; margin: 2px 0 8px;">
-      Players: enter this season's team code. Coaches: enter the separate coach code instead —
-      either one signs you in as the right role.
+      Players: enter this season's team code. Coaches and recruits: enter the code
+      your coach gave you — it sets up the right kind of account.
     </div>
     {% for e in form.team_code.errors %}<div class="flash error">{{ e }}</div>{% endfor %}
     <fieldset style="border: none; padding: 0; margin: 12px 0 8px;">
-      <legend style="font-weight: 600; padding: 0;">I'm a <span style="font-weight: normal; font-size: 13px; color: #666;">(coaches: leave blank)</span></legend>
+      <legend style="font-weight: 600; padding: 0;">I'm a <span style="font-weight: normal; font-size: 13px; color: #666;">(coaches and recruits: leave blank)</span></legend>
       {% for opt in form.player_type %}
         <label style="display: flex; align-items: center; gap: 6px; font-weight: normal; margin: 4px 0;">
           {{ opt(style="width: auto; margin: 0;") }} {{ opt.label.text }}

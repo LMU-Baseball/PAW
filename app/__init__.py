@@ -74,6 +74,9 @@ def create_app(config_object=Config) -> Flask:
     from app.forge.routes import forge_bp
     server.register_blueprint(forge_bp)
 
+    from app.auth.access import register_recruit_guard
+    register_recruit_guard(server)
+
     from app.security import register_rate_limit_handler, register_security_headers
     register_security_headers(server)
     register_rate_limit_handler(server)

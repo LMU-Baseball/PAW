@@ -27,16 +27,27 @@ auth_bp = Blueprint("auth", __name__)
 _LMU_DOMAINS = {"lmu.edu", "lion.lmu.edu"}
 
 
-def _lmu_email(form, field):
+def _email_shape(form, field):
     # No wtforms.validators.Email() here -- it requires the extra
-    # `email_validator` package, which isn't a project dependency. The domain
-    # check below already implies a well-formed local-part@domain shape.
-    value = (field.data or "").strip()
-    local, sep, domain = value.rpartition("@")
-    if not sep or not local:
+    # `email_validator` package, which isn't a project dependency.
+    local, sep, domain = (field.data or "").strip().rpartition("@")
+    if not sep or not local or "." not in domain:
         raise ValidationError("Enter a valid email address.")
-    if domain.lower() not in _LMU_DOMAINS:
-        raise ValidationError("Use your LMU email address (@lmu.edu or @lion.lmu.edu).")
+
+
+def _is_lmu_email(email: str) -> bool:
+    return email.rpartition("@")[2].lower() in _LMU_DOMAINS
+
+
+def _any_email_allowed(role: str) -> bool:
+    """Which sign-ups may use a non-LMU email (2026-12-10, Brad). Recruits
+    always can: their access is Forge-only and their code is the gate. Coaches
+    signing up with the coach code can too. Players can only while a team code
+    is set -- with no code, the LMU domain is the only thing keeping strangers
+    out. The weekly PAW summary flags every non-LMU sign-up."""
+    if role in ("recruit", "coach"):
+        return True
+    return bool((os.getenv("PAW_TEAM_CODE") or "").strip())
 
 
 class LoginForm(FlaskForm):
@@ -52,6 +63,13 @@ def _matches_coach_code(entered: str | None) -> bool:
     return bool(coach_code) and (entered or "").strip().lower() == coach_code.lower()
 
 
+def _matches_recruit_code(entered: str | None) -> bool:
+    """True if `entered` is the configured PAW_RECRUIT_CODE (case-insensitive).
+    Unset means recruits can't sign up at all."""
+    code = (os.getenv("PAW_RECRUIT_CODE") or "").strip()
+    return bool(code) and (entered or "").strip().lower() == code.lower()
+
+
 def _team_code(form, field):
     # PAW_TEAM_CODE unset/blank = gate disabled (today's domain-only behavior).
     # Read live rather than at import time so a deployed env-var change takes
@@ -65,7 +83,7 @@ def _team_code(form, field):
     # entering the coach code must never be rejected) -- which of the two
     # codes was actually entered is what decides coach vs. player role, in
     # register() below, not this validator.
-    if _matches_coach_code(field.data):
+    if _matches_coach_code(field.data) or _matches_recruit_code(field.data):
         return
     required = (os.getenv("PAW_TEAM_CODE") or "").strip()
     if not required:
@@ -102,7 +120,7 @@ def _checked(player_type: str | None) -> list[str]:
 
 class RegisterForm(FlaskForm):
     name = StringField("Name", validators=[DataRequired(), Length(max=255), _full_name])
-    email = StringField("Email", validators=[DataRequired(), _lmu_email])
+    email = StringField("Email", validators=[DataRequired(), _email_shape])
     team_code = StringField("Team code", validators=[_team_code])
     player_type = _player_type_field()
     password = PasswordField(
@@ -275,16 +293,19 @@ def register():
         # pre-listed individuals) OR the coach code (self-service, no
         # allowlist maintenance needed) -- either one is sufficient.
         is_coach_signup = is_coach_email(email) or _matches_coach_code(form.team_code.data)
+        is_recruit_signup = not is_coach_signup and _matches_recruit_code(form.team_code.data)
+        role = "coach" if is_coach_signup else "recruit" if is_recruit_signup else "player"
         release_expired_deletions()
         existing = User.query.filter_by(email=email).first()
-        if existing and not existing.is_active:
+        if not _is_lmu_email(email) and not _any_email_allowed(role):
+            form.email.errors = ["Use your LMU email address (@lmu.edu or @lion.lmu.edu)."]
+        elif existing and not existing.is_active:
             flash(REMOVED_MSG, "error")
         elif existing:
             flash("An account with that email already exists. Try signing in instead.", "error")
-        elif not is_coach_signup and _player_type(form.player_type.data) not in PLAYER_TYPES:
+        elif role == "player" and _player_type(form.player_type.data) not in PLAYER_TYPES:
             form.player_type.errors = ["Pick position player, pitcher, or both."]
         else:
-            role = "coach" if is_coach_signup else "player"
             user = User(email=email, name=form.name.data.strip(), role=role)
             user.set_password(form.password.data)
             if not mail_enabled():
@@ -293,6 +314,8 @@ def register():
             db.session.commit()
             if role == "player":
                 forge.set_player_type(user, _player_type(form.player_type.data))
+            elif role == "recruit":
+                forge.sync_channels()
             if user.email_verified:
                 login_user(user)
                 flash("Account created.", "info")

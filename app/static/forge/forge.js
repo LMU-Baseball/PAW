@@ -145,12 +145,17 @@
       b.addEventListener("click", () => openChannel(c.id));
       list.appendChild(b);
     }
-    if (!shown.length) list.appendChild(el("p", "forge-empty", "No pitchers match."));
+    if (!shown.length) list.appendChild(el("p", "forge-empty",
+      state.group === "recruits" && !q ? "No recruits have signed up yet." : "No pitchers match."));
   }
 
   function loadChannels() {
-    return api("/forge/api/channels").then((d) => {
+    const group = state.group || "team";
+    return api(`/forge/api/channels?group=${group}`).then((d) => {
+      if ((state.group || "team") !== group) return;
       state.channels = d.channels;
+      const opt = document.querySelector('#forge-group option[value="recruits"]');
+      if (opt) opt.textContent = d.recruit_unread ? `Recruits (${d.recruit_unread})` : "Recruits";
       if (state.channel) {
         const c = state.channels.find((x) => x.id === state.channel.id);
         if (c) c.unread = 0;
@@ -797,7 +802,18 @@
   renderAsk();
   $("forge-text").after(emojiButton($("forge-text")));
   $("forge-feed").addEventListener("scroll", closePicker, { passive: true });
-  $("forge-search").addEventListener("input", (e) => { state.filter = e.target.value; renderChannels(); });
+  if ($("forge-search")) $("forge-search").addEventListener("input", (e) => { state.filter = e.target.value; renderChannels(); });
+  if ($("forge-group")) $("forge-group").addEventListener("change", (e) => {
+    state.group = e.target.value;
+    state.channels = [];
+    state.channel = null;
+    $("forge").classList.remove("open");
+    $("forge-compose").hidden = true;
+    $("forge-title").textContent = e.target.value === "recruits" ? "Pick a recruit" : "Pick a pitcher";
+    $("forge-feed").textContent = "";
+    renderChannels();
+    loadChannels();
+  });
   $("forge-send").addEventListener("click", sendMessage);
   $("forge-text").addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); }

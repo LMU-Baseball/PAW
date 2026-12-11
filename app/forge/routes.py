@@ -52,6 +52,7 @@ def index():
         forge_config={
             "me": current_user.id,
             "is_coach": bool(current_user.is_coach),
+            "is_recruit": bool(current_user.is_recruit),
             "csrf": generate_csrf(),
             "uploads_enabled": S.configured(),
             "season": season_label_for(F._now().date().isoformat()),
@@ -77,7 +78,11 @@ def api_player_type():
 
 @forge_bp.route("/api/channels")
 def api_channels():
-    return jsonify({"channels": F.channels_for(current_user)})
+    group = request.args.get("group", "team")
+    out = {"channels": F.channels_for(current_user, group if group in F.GROUPS else "team")}
+    if current_user.is_coach:
+        out["recruit_unread"] = F.recruit_unread(current_user)
+    return jsonify(out)
 
 
 @forge_bp.route("/api/channels/<int:channel_id>/posts")
