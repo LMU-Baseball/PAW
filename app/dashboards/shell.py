@@ -119,8 +119,6 @@ _INDEX_STRING = """<!DOCTYPE html>
   .paw-show-drills .paw-tab-drills { display: block; }
   .paw-bluff { max-width: 1480px; margin: 0 auto; padding: 0 16px; }
   .paw-day-col { max-width: 1100px; margin: 0 auto; }
-  .paw-day-glance { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-                    gap: 10px; align-items: stretch; }
   .paw-day-glance > div { margin-bottom: 10px; }
   .paw-gas-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
                  gap: 10px; align-items: start; }
@@ -215,7 +213,7 @@ _INDEX_STRING = """<!DOCTYPE html>
   }
   @media (max-width: 720px) {
     .paw-bluff { padding: 0 8px; }
-    .paw-day-glance, .paw-gas-row, .paw-engine-grid { grid-template-columns: 1fr; }
+    .paw-gas-row, .paw-engine-grid { grid-template-columns: 1fr; }
     .paw-hero { grid-template-columns: 1fr; grid-template-areas: "left" "vision" "goals";
                 padding: 14px; }
     .paw-hero-left { flex-wrap: wrap; }
