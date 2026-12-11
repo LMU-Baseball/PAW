@@ -1,0 +1,133 @@
+"""Built on the Bluff's Day Plan & Calendar tab: what coaches and pitchers see,
+and who can tick boxes. Throwaway SQLite app DB; sandboxed player ids."""
+import json
+from datetime import date, timedelta
+
+import pytest
+from flask_login import login_user
+
+from app import create_app
+from app.auth.models import User
+from app.dashboards.splash_report.tabs import program
+from app.data import pitching_program as P
+from app.extensions import db
+from config import Config
+
+PID, OTHER = 9101, 9102
+
+
+@pytest.fixture
+def server(tmp_path, monkeypatch):
+    monkeypatch.delenv("PAW_MAIL_BACKEND", raising=False)
+
+    class T(Config):
+        TESTING = True
+        WTF_CSRF_ENABLED = False
+        SECRET_KEY = "test-secret"
+        SQLALCHEMY_DATABASE_URI = f"sqlite:///{tmp_path / 't.db'}"
+    app = create_app(T)
+    with app.app_context():
+        for email, role, tid in (("coach@lmu.edu", "coach", None), ("p@lmu.edu", "player", PID),
+                                 ("o@lmu.edu", "player", OTHER)):
+            u = User(email=email, name=role.title(), role=role, trackman_id=tid,
+                     player_type="pitcher" if role == "player" else None)
+            u.set_password("password123")
+            db.session.add(u)
+        db.session.commit()
+        P.build_program(PID, P.monday_of(date.today()), 5)
+    return app
+
+
+def _as(server, email, fn):
+    with server.app_context(), server.test_request_context("/dash/splash_report/"):
+        login_user(User.query.filter_by(email=email).one())
+        return fn()
+
+
+def test_who_can_fill_in_a_checklist(server):
+    assert _as(server, "coach@lmu.edu", lambda: program.can_log(PID))
+    assert _as(server, "p@lmu.edu", lambda: program.can_log(PID))
+    assert not _as(server, "o@lmu.edu", lambda: program.can_log(PID))
+
+
+def test_coach_gets_build_and_day_type_tools_pitcher_does_not(server):
+    coach = str(_as(server, "coach@lmu.edu", lambda: program.panel(PID, is_coach=True)))
+    assert "prog-coach-tools" in coach and "prog-build" in coach and "prog-day-save" in coach
+    pitcher = str(_as(server, "p@lmu.edu", lambda: program.panel(PID, is_coach=False)))
+    assert "prog-coach-tools" not in pitcher and "prog-day-save" not in pitcher
+    assert "prog-calendar" in pitcher and "Week 1" in pitcher
+
+
+def test_calendar_shows_day_types_work_and_progress(server):
+    monday = P.monday_of(date.today())
+    with server.app_context():
+        mon = P.checklist(PID, monday)
+        P.toggle_box(PID, monday, mon["sections"]["Throw"][0]["keys"][0])
+    out = str(_as(server, "p@lmu.edu", lambda: program.calendar_view(
+        PID, monday.isoformat(), monday.isoformat())))
+    assert "WB Velo" in out and "Plyo Velo" in out and P.SPRINT_TEST in out
+    assert "8%" in out  # 1 of 12 boxes
+
+
+def test_other_pitchers_see_a_read_only_checklist(server):
+    today = P.monday_of(date.today()).isoformat()
+    own = _as(server, "p@lmu.edu", lambda: program.day_view(PID, today, is_coach=False))
+    other = _as(server, "o@lmu.edu", lambda: program.day_view(PID, today, is_coach=False))
+
+    def boxes(tree):
+        found = []
+
+        def walk(node):
+            if getattr(node, "id", None) and isinstance(node.id, dict) and \
+                    node.id.get("type") in ("prog-box", "prog-arm"):
+                found.append(node)
+            kids = getattr(node, "children", None)
+            for k in kids if isinstance(kids, list) else [kids]:
+                if k is not None and not isinstance(k, str):
+                    walk(k)
+        walk(tree)
+        return found
+    assert boxes(own) and not any(b.disabled for b in boxes(own))
+    assert boxes(other) and all(b.disabled for b in boxes(other))
+    assert "How does your arm feel?" in str(own)
+
+
+def test_nothing_planned_day(server):
+    later = (date.today() + timedelta(weeks=20)).isoformat()
+    out = str(_as(server, "coach@lmu.edu", lambda: program.day_view(PID, later, is_coach=True)))
+    assert "Nothing planned for this day." in out and "prog-day-save" in out
+
+
+def _client(server, email):
+    c = server.test_client()
+    c.post("/login", data={"email": email, "password": "password123"})
+    return c
+
+
+def _tick(client, key, day):
+    deps = client.get("/dash/splash_report/_dash-dependencies").get_json()
+    cb = next(d for d in deps if any('"prog-box"' in i["id"] for i in d["inputs"]))
+    box_id = {"key": key, "type": "prog-box"}
+    body = {"output": cb["output"],
+            "outputs": [{"id": "prog-refresh", "property": "data"},
+                        {"id": "prog-status", "property": "children"}],
+            # Pattern-matching (ALL) inputs are sent as a list per input.
+            "inputs": [[{"id": box_id, "property": "n_clicks", "value": 1}], []],
+            "state": [{"id": "splash-player", "property": "value", "value": PID},
+                      {"id": "prog-selected", "property": "data", "value": day},
+                      {"id": "prog-refresh", "property": "data", "value": 0}],
+            "changedPropIds": [json.dumps(box_id, separators=(",", ":")) + ".n_clicks"]}
+    return client.post("/dash/splash_report/_dash-update-component", json=body)
+
+
+def test_tick_goes_through_the_page_only_for_the_owner(server):
+    day = P.monday_of(date.today()).isoformat()
+    with server.app_context():
+        key = P.checklist(PID, day)["sections"]["Throw"][0]["keys"][0]
+    r = _tick(_client(server, "o@lmu.edu"), key, day)
+    assert r.status_code == 200 and "Only this pitcher or a coach" in r.get_data(as_text=True)
+    with server.app_context():
+        assert P.read_log(PID, day)["checks"] == set()
+    assert _tick(_client(server, "p@lmu.edu"), key, day).status_code == 200
+    with server.app_context():
+        assert P.read_log(PID, day)["checks"] == {key}

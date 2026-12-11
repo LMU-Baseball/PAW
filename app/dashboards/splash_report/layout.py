@@ -21,6 +21,7 @@ from app.dashboards import date_range as dr  # noqa: F401  (kept for parity w/ o
 from app.dashboards.pitching import selectors
 from app.dashboards.shell import BLUE, CRIMSON, PHOTO_PLACEHOLDER, header, edit_save_buttons
 from app.dashboards.splash_report import body_visual, charts, tables
+from app.dashboards.splash_report.tabs import program
 
 # A crimson-tinted wash + thin top accent instead of a flat white box (2026-
 # 09-10 planning session: "add color and gradients... similar to the Velo
@@ -1184,6 +1185,11 @@ def _page_title_banner() -> html.Div:
     return html.Div(box, style={"padding": "0 20px"})
 
 
+_TAB = {"fontWeight": "bold", "padding": "8px", "fontFamily": "Teko, Arial, sans-serif",
+        "fontSize": "20px", "letterSpacing": "1px", "color": "#161616"}
+_TAB_ON = {**_TAB, "color": "#fff", "backgroundColor": CRIMSON, "borderTop": f"3px solid {CRIMSON}"}
+
+
 def serve_layout() -> html.Div:
     if not current_user.is_authenticated:
         return html.Div("Please log in.")
@@ -1197,12 +1203,15 @@ def serve_layout() -> html.Div:
     default_player = selectors.resolve_pitcher(None, is_coach=is_coach, own_trackman_id=own) \
         or players[0]["value"]
 
-    controls = []
+    # Edit/Save only acts on the Development Plan tab, so it hides with it
+    # (`splash-plan-controls` is always rendered so the tab switch can hide it).
+    plan_controls = []
     if is_coach:
-        controls.append(html.Div(edit_save_buttons("splash-edit", "splash-save",
-                                                    "splash-save-status"),
-                                 id="splash-coach-section"))
-    controls.append(filters(default_player, season, cycle))
+        plan_controls.append(html.Div(edit_save_buttons("splash-edit", "splash-save",
+                                                         "splash-save-status"),
+                                      id="splash-coach-section"))
+    controls = [html.Div(plan_controls, id="splash-plan-controls", style={"display": "none"}),
+                filters(default_player, season, cycle)]
 
     data = load_data(default_player, season, cycle)
     return html.Div([
@@ -1236,9 +1245,17 @@ def serve_layout() -> html.Div:
         _page_title_banner(),
         html.Div(controls, style={"borderBottom": f"2px solid {CRIMSON}",
                                   "backgroundColor": "rgba(255,255,255,0.55)"}),
-        html.Div(id="splash-body",
-                 children=render_from_data(data, editable=False, is_coach=is_coach),
+        dcc.Tabs(id="splash-tab", value="program", children=[
+            dcc.Tab(label="Day Plan & Calendar", value="program", style=_TAB,
+                    selected_style=_TAB_ON),
+            dcc.Tab(label="Development Plan", value="plan", style=_TAB, selected_style=_TAB_ON),
+        ], style={"maxWidth": "720px", "margin": "12px auto 0"}),
+        html.Div(program.panel(default_player, is_coach=is_coach), id="splash-program-wrap",
                  style={"padding": "16px"}),
+        html.Div(html.Div(id="splash-body",
+                          children=render_from_data(data, editable=False, is_coach=is_coach),
+                          style={"padding": "16px"}),
+                 id="splash-plan-wrap", style={"display": "none"}),
         video_modal(),
         # Dummy Output target for the Backspace/Delete fix clientside
         # callback (callbacks.py) -- never actually renders anything.
