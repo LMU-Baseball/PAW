@@ -844,3 +844,240 @@ def register_callbacks(dash_app) -> None:
         Input("splash-editing", "data"),
     )
 
+
+    _register_program_callbacks(dash_app)
+
+
+# --------------------- Day Plan & Calendar tab (program) ---------------------
+
+def _triggered_click() -> bool:
+    """True only for a real click: a re-rendered button also reports a
+    change, with n_clicks 0/None, and must not act."""
+    return any(t.get("value") for t in ctx.triggered)
+
+
+def _register_program_callbacks(dash_app) -> None:
+    from datetime import date, timedelta
+
+    from app.data import pitching_program as P
+    from app.dashboards.splash_report.tabs import program
+
+    @dash_app.callback(
+        Output("splash-program-wrap", "style"),
+        Output("splash-plan-wrap", "style"),
+        Output("splash-plan-controls", "style"),
+        Input("splash-tab", "value"),
+    )
+    def _on_tab(tab):
+        show, hide = {"padding": "16px"}, {"display": "none"}
+        if tab == "plan":
+            return hide, {}, {}
+        return show, hide, hide
+
+    @dash_app.callback(
+        Output("prog-selected", "data"),
+        Output("prog-window", "data"),
+        Input("splash-player", "value"),
+        Input({"type": "prog-cell", "date": ALL}, "n_clicks"),
+        Input("prog-prev-day", "n_clicks"), Input("prog-next-day", "n_clicks"),
+        Input("prog-prev-weeks", "n_clicks"), Input("prog-next-weeks", "n_clicks"),
+        Input("prog-today", "n_clicks"),
+        State("prog-selected", "data"), State("prog-window", "data"),
+        prevent_initial_call=True,
+    )
+    def _on_program_nav(player_id, _cells, _pd, _nd, _pw, _nw, _today, selected, window):
+        trig = ctx.triggered_id
+        today = date.today()
+        if trig == "splash-player":
+            return today.isoformat(), program.default_window(player_id)
+        if not _triggered_click():
+            return no_update, no_update
+        sel = date.fromisoformat(selected) if selected else today
+        win = date.fromisoformat(window) if window else P.monday_of(today)
+        shown = timedelta(weeks=program.WEEKS_SHOWN)
+        if isinstance(trig, dict) and trig.get("type") == "prog-cell":
+            return trig["date"], no_update
+        if trig in ("prog-prev-day", "prog-next-day"):
+            sel += timedelta(days=-1 if trig == "prog-prev-day" else 1)
+            if sel >= win + shown:
+                win = P.monday_of(sel)
+            elif sel < win:
+                win = P.monday_of(sel) - shown + timedelta(weeks=1)
+            return sel.isoformat(), win.isoformat()
+        if trig in ("prog-prev-weeks", "prog-next-weeks"):
+            win += -shown if trig == "prog-prev-weeks" else shown
+            return no_update, win.isoformat()
+        if trig == "prog-today":
+            return today.isoformat(), program.default_window(player_id)
+        return no_update, no_update
+
+    @dash_app.callback(
+        Output("prog-calendar", "children"),
+        Input("prog-window", "data"), Input("prog-selected", "data"),
+        Input("prog-refresh", "data"),
+        State("splash-player", "value"),
+        prevent_initial_call=True,
+    )
+    def _render_program_calendar(window, selected, _refresh, player_id):
+        return program.calendar_view(player_id, window, selected)
+
+    @dash_app.callback(
+        Output("prog-day", "children"),
+        Input("prog-selected", "data"), Input("prog-refresh", "data"),
+        State("splash-player", "value"),
+        prevent_initial_call=True,
+    )
+    def _render_program_day(selected, _refresh, player_id):
+        return program.day_view(player_id, selected, is_coach=_is_coach())
+
+    @dash_app.callback(
+        Output("prog-refresh", "data", allow_duplicate=True),
+        Output("prog-status", "children", allow_duplicate=True),
+        Input({"type": "prog-box", "key": ALL}, "n_clicks"),
+        Input({"type": "prog-arm", "score": ALL}, "n_clicks"),
+        State("splash-player", "value"), State("prog-selected", "data"),
+        State("prog-refresh", "data"),
+        prevent_initial_call=True,
+    )
+    def _on_program_log(_boxes, _arms, player_id, selected, refresh):
+        if not _triggered_click() or not isinstance(ctx.triggered_id, dict):
+            return no_update, no_update
+        if not program.can_log(player_id):
+            return no_update, "Only this pitcher or a coach can fill in this checklist."
+        who = getattr(current_user, "id", None)
+        if ctx.triggered_id["type"] == "prog-box":
+            P.toggle_box(player_id, selected, ctx.triggered_id["key"], updated_by=who)
+        else:
+            P.set_arm_feel(player_id, selected, ctx.triggered_id["score"], updated_by=who)
+        return (refresh or 0) + 1, ""
+
+    @dash_app.callback(
+        Output("prog-refresh", "data", allow_duplicate=True),
+        Output("prog-status", "children", allow_duplicate=True),
+        Input("prog-day-save", "n_clicks"), Input("prog-day-clear", "n_clicks"),
+        State("prog-day-template", "value"), State("prog-day-work", "value"),
+        State("prog-day-note", "value"),
+        State("splash-player", "value"), State("prog-selected", "data"),
+        State("prog-refresh", "data"),
+        prevent_initial_call=True,
+    )
+    def _on_program_day_edit(_save, _clear, template, work, note, player_id, selected, refresh):
+        if not _triggered_click() or not _is_coach() or player_id is None:
+            return no_update, no_update
+        if ctx.triggered_id == "prog-day-clear":
+            P.clear_day(player_id, selected)
+            return (refresh or 0) + 1, "Day cleared."
+        if not template:
+            return no_update, "Pick a day type first."
+        P.save_day(player_id, selected, template, work or "", note,
+                   updated_by=getattr(current_user, "id", None))
+        return (refresh or 0) + 1, "Day saved."
+
+    @dash_app.callback(
+        Output("prog-refresh", "data", allow_duplicate=True),
+        Output("prog-status", "children", allow_duplicate=True),
+        Output("prog-window", "data", allow_duplicate=True),
+        Output("prog-selected", "data", allow_duplicate=True),
+        Input("prog-build", "n_clicks"),
+        State("prog-build-start", "date"), State("prog-build-weeks", "value"),
+        State("prog-build-first", "value"),
+        State("splash-player", "value"), State("prog-refresh", "data"),
+        prevent_initial_call=True,
+    )
+    def _on_program_build(_n, start, weeks, first, player_id, refresh):
+        if not _triggered_click() or not _is_coach() or player_id is None:
+            return no_update, no_update, no_update, no_update
+        if not start or not weeks:
+            return no_update, "Pick a start week and how many weeks.", no_update, no_update
+        n = P.build_program(player_id, start, int(weeks), first,
+                            updated_by=getattr(current_user, "id", None))
+        monday = P.monday_of(start).isoformat()
+        return (refresh or 0) + 1, f"Built {n // 7} weeks.", monday, monday
+
+    @dash_app.callback(
+        Output("prog-tpl-items", "data"),
+        Output("prog-tpl-kind", "value"),
+        Output("prog-tpl-hint", "children"),
+        Input("prog-tpl-name", "value"), Input("prog-tpl-scope", "value"),
+        Input("splash-player", "value"),
+    )
+    def _on_program_template_pick(name, scope, player_id):
+        if not name:
+            return [], None, ""
+        if scope == "player":
+            own = P.get_template(name, player_id, scope="player")
+            tpl = own or P.get_template(name, None, scope="team")
+            hint = ("This pitcher has their own version." if own else
+                    "This pitcher follows the team version. Saving here makes a copy "
+                    "just for them.")
+        else:
+            tpl = P.get_template(name, None, scope="team")
+            hint = "Changes apply to every pitcher who doesn't have their own version."
+        rows = [{**it, "boxes": ", ".join(it["boxes"])} for it in tpl["items"]]
+        return rows, tpl["kind"], hint
+
+    @dash_app.callback(
+        Output("prog-tpl-items", "data", allow_duplicate=True),
+        Input("prog-tpl-add", "n_clicks"), State("prog-tpl-items", "data"),
+        prevent_initial_call=True,
+    )
+    def _on_program_template_add(_n, rows):
+        if not _triggered_click() or not _is_coach():
+            return no_update
+        last_section = (rows or [{}])[-1].get("section") or "Throw"
+        return (rows or []) + [{"id": "", "section": last_section, "title": "", "rx": "",
+                                "note": "", "boxes": ""}]
+
+    @dash_app.callback(
+        Output("prog-refresh", "data", allow_duplicate=True),
+        Output("prog-status", "children", allow_duplicate=True),
+        Output("prog-tpl-items", "data", allow_duplicate=True),
+        Input("prog-tpl-save", "n_clicks"), Input("prog-tpl-reset", "n_clicks"),
+        State("prog-tpl-name", "value"), State("prog-tpl-kind", "value"),
+        State("prog-tpl-scope", "value"), State("prog-tpl-items", "data"),
+        State("splash-player", "value"), State("prog-refresh", "data"),
+        prevent_initial_call=True,
+    )
+    def _on_program_template_save(_s, _r, name, kind, scope, rows, player_id, refresh):
+        if not _triggered_click() or not _is_coach() or not name:
+            return no_update, no_update, no_update
+        target = player_id if scope == "player" else None
+        if scope == "player" and player_id is None:
+            return no_update, "Pick a pitcher first.", no_update
+        if ctx.triggered_id == "prog-tpl-reset":
+            if scope != "player":
+                return no_update, "Switch to \"This pitcher only\" to drop their own version.", \
+                    no_update
+            P.remove_player_template(name, player_id)
+            tpl = P.get_template(name, None, scope="team")
+            return ((refresh or 0) + 1, f"{name}: this pitcher follows the team version again.",
+                    [{**it, "boxes": ", ".join(it["boxes"])} for it in tpl["items"]])
+        tpl = P.save_template(name, kind or "moderate", rows, player_id=target,
+                              updated_by=getattr(current_user, "id", None))
+        who = "this pitcher" if target is not None else "the team"
+        return ((refresh or 0) + 1, f"{name} saved for {who}.",
+                [{**it, "boxes": ", ".join(it["boxes"])} for it in tpl["items"]])
+
+    @dash_app.callback(
+        Output("prog-tpl-name", "options"),
+        Output("prog-tpl-name", "value"),
+        Output("prog-status", "children", allow_duplicate=True),
+        Input("prog-tpl-create", "n_clicks"), Input("splash-player", "value"),
+        State("prog-tpl-new", "value"), State("prog-tpl-name", "value"),
+        prevent_initial_call=True,
+    )
+    def _on_program_template_create(_n, player_id, new_name, current):
+        names = P.template_names(player_id)
+        opts = [{"label": n, "value": n} for n in names]
+        if ctx.triggered_id != "prog-tpl-create":
+            return opts, current if current in names else names[0], no_update
+        if not _triggered_click() or not _is_coach():
+            return no_update, no_update, no_update
+        name = " ".join((new_name or "").split())
+        if not name:
+            return no_update, no_update, "Type a name for the new day type."
+        if name not in names:
+            P.save_template(name, "moderate", [], updated_by=getattr(current_user, "id", None))
+            names = P.template_names(player_id)
+        return ([{"label": n, "value": n} for n in names], name,
+                f"{name} created. Add its items, then Save day type.")
