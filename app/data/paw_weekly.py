@@ -1,11 +1,12 @@
-"""The weekly "All Things PAW" email to coaches (2026-12-10 meeting): Monday
+"""The weekly "All Things PAW" email to the account admins (2026-12-10 meeting;
+admins only per Brad 2026-12-11 -- the coaches on PAW_ACCOUNT_ADMINS): Monday
 7 AM Pacific, a summary of last week -- who signed up (flagging any non-LMU
 email, so a stranger who got hold of a signup code stands out), who was
 removed, who signed in, Forge activity, and the games and bullpens loaded.
 
 Sent by the Forge worker (scripts/forge_transcode.py) next to the digests and
 claimed per week in `paw_weekly_runs` the same way, so it goes out once.
-Coaches can turn it off on their account page.
+Admins can turn it off on their account page.
 """
 from __future__ import annotations
 
@@ -192,7 +193,8 @@ def _recipients() -> list[User]:
     users = User.query.filter(User.role == "coach", User.is_active.is_(True),
                               User.released_at.is_(None),
                               User.email_verified_at.isnot(None)).all()
-    return [u for u in users if u.id not in muted and u.email not in exempt]
+    return [u for u in users
+            if u.can_manage_accounts and u.id not in muted and u.email not in exempt]
 
 
 def _claim(slot: str) -> PawWeeklyRun | None:

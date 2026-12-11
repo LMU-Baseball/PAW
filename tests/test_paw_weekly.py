@@ -1,4 +1,4 @@
-"""The Monday "All Things PAW" summary to coaches: when it goes out, that it
+"""The Monday "All Things PAW" summary to account admins: when it goes out, that it
 goes once, and what it says (non-LMU sign-ups flagged). Throwaway SQLite app
 DB; the analytics counts are stubbed; email goes to the console outbox."""
 import os
@@ -34,6 +34,7 @@ def app(monkeypatch):
     monkeypatch.delenv("FORGE_S3_BUCKET", raising=False)
     monkeypatch.delenv("PAW_MAIL_BACKEND", raising=False)
     monkeypatch.delenv("PAW_REVERIFY_EXEMPT_EMAILS", raising=False)
+    monkeypatch.setenv("PAW_ACCOUNT_ADMINS", "coach@lmu.edu,coach2@lmu.edu")
     monkeypatch.setattr(W, "data_counts", lambda first, last: dict(COUNTS))
     fd, path = tempfile.mkstemp(suffix=".db")
     os.close(fd)
@@ -49,6 +50,7 @@ def app(monkeypatch):
     with application.app_context():
         for email, name, role, kind in (("coach@lmu.edu", "Sean Coach", "coach", None),
                                         ("coach2@lmu.edu", "Robbie Coach", "coach", None),
+                                        ("coach3@lmu.edu", "Ferg Coach", "coach", None),
                                         ("a@lmu.edu", "Adam Behrens", "player", "pitcher")):
             u = User(email=email, name=name, role=role, player_type=kind, created_at=long_ago)
             u.set_password("password123")
@@ -102,7 +104,7 @@ def test_due_monday_7am_pacific_with_a_six_hour_window(local, due):
     assert (W.due_slot(_utc(*local)) is not None) == due
 
 
-def test_coaches_get_it_once_a_week(app, mail_on):
+def test_only_account_admins_get_it_once_a_week(app, mail_on):
     with app.app_context():
         assert W.run_due(_slot_utc()) == 2
         assert W.run_due(_slot_utc() + timedelta(hours=2)) == 0
@@ -184,8 +186,13 @@ def _login(app, email):
     return c
 
 
-def test_account_page_toggle_is_coaches_only(app):
+def test_account_page_toggle_is_admins_only(app):
     assert b"Weekly summary" not in _login(app, "a@lmu.edu").get("/account").data
+    not_admin = _login(app, "coach3@lmu.edu")
+    assert b"Weekly summary" not in not_admin.get("/account").data
+    not_admin.post("/account/paw-weekly", data={"save_weekly": "1"})
+    with app.app_context():
+        assert not W.is_muted(_user("coach3@lmu.edu").id)
     coach = _login(app, "coach@lmu.edu")
     assert b"Weekly summary" in coach.get("/account").data
     coach.post("/account/paw-weekly", data={"save_weekly": "1"})

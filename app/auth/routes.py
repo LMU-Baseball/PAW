@@ -381,7 +381,8 @@ def account():
     digest_form = None
     if forge_digest.gets_digests(user):
         digest_form = DigestForm(digest=not forge_digest.is_muted(user.id))
-    weekly_form = WeeklyForm(weekly=not paw_weekly.is_muted(user.id)) if user.is_coach else None
+    weekly_form = (WeeklyForm(weekly=not paw_weekly.is_muted(user.id))
+                   if user.can_manage_accounts else None)
     return render_template("auth/account.html", form=form, digest_form=digest_form,
                            weekly_form=weekly_form,
                            signout_form=SignOutEverywhereForm())
@@ -403,7 +404,7 @@ def forge_digest_setting():
 def paw_weekly_setting():
     from app.data import paw_weekly
     form = WeeklyForm()
-    if current_user.is_coach and form.validate_on_submit():
+    if current_user.can_manage_accounts and form.validate_on_submit():
         paw_weekly.set_muted(current_user.id, not form.weekly.data)
         flash("Weekly summary turned on." if form.weekly.data else "Weekly summary turned off.",
               "info")

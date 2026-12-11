@@ -1,6 +1,6 @@
 """The Forge's video worker: converts uploaded videos to 720p, one at a time,
 sends the 5 PM / 10 PM Forge digest emails (app.data.forge_digest), and the
-Monday-morning "All Things PAW" summary to coaches (app.data.paw_weekly).
+Monday-morning "All Things PAW" summary to account admins (app.data.paw_weekly).
 
 Run (Lightsail, as a systemd service -- see docs/forge-s3-setup.md):
     python scripts/forge_transcode.py            # loop forever, checking every 20 s
