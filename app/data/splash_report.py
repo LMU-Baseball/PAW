@@ -37,7 +37,7 @@ from __future__ import annotations
 
 import calendar
 import math
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pandas as pd
 from sqlalchemy import text
@@ -697,9 +697,9 @@ def upsert_plan(player_id, season_label, cycle, fields: dict, updated_by=None) -
 # replaced a dated-reading-history design (Base/Now derived as the
 # earliest/latest logged reading) that shipped 2026-09-10 and was reverted
 # 2026-09-16 at the coaching staff's request: the "Update Readings"/"View
-# Cycles" UI is gone, but the historical READINGS_TABLE rows already
-# collected are left in place untouched, unread, in case that trend view
-# is wanted again later.
+# Cycles" UI is gone. Since 2026-12-11 READINGS_TABLE is read again for the
+# trend charts (`read_engine_history`), and each Save that changes a Now
+# value adds a dated row there (`record_engine_readings`) -- no extra UI.
 
 def read_engine_metrics(player_id, season_label, cycle) -> pd.DataFrame:
     """One row per ENGINE_METRIC_KEYS entry (fixed order): base_value/
@@ -741,6 +741,97 @@ def upsert_engine_metrics(player_id, season_label, cycle, rows: list[dict],
     ]
     _multi_row_upsert(ENGINE_TABLE, ("player_id", "season_label", "cycle", "metric_key"),
                       ("base_value", "now_value"), resolved, updated_by)
+
+
+def _same(a, b) -> bool:
+    return a is not None and b is not None and abs(float(a) - float(b)) < 1e-6
+
+
+def _num(v):
+    return None if v is None or pd.isna(v) else float(v)
+
+
+def record_engine_readings(player_id, season_label, cycle, rows: list[dict],
+                           previous: dict, updated_by=None, on=None) -> None:
+    """A dated reading for each metric whose Now value the coach just changed
+    (2026-12-11, Brad: Strength/ROM over time). Data entry stays the plain
+    Base/Now cells -- the 09-16 "Update Readings" screen is not coming back --
+    and the history fills in from ordinary saves. `previous`: {metric_key:
+    now_value} from before the save."""
+    day = (on or date.today()).isoformat()
+    resolved = [
+        {"player_id": int(player_id), "season_label": season_label, "cycle": cycle,
+         "metric_key": r["metric_key"], "reading_date": day, "value": _num(r.get("now_value"))}
+        for r in rows
+        if r.get("metric_key") in ENGINE_METRIC_KEYS and _num(r.get("now_value")) is not None
+        and not _same(_num(r.get("now_value")), previous.get(r["metric_key"]))
+    ]
+    _multi_row_upsert(READINGS_TABLE,
+                      ("player_id", "season_label", "cycle", "metric_key", "reading_date"),
+                      ("value",), resolved, updated_by)
+
+
+# Readings older than this are test entries from the reverted 09-10 screen
+# (IROM 10, Grip 140): left in the table, never charted.
+READINGS_SINCE = "2026-12-11"
+
+
+def read_engine_history(player_id, today=None) -> pd.DataFrame:
+    """metric_key/date/value points for the Build the Engine trend charts,
+    across every season and cycle. Each cycle's Base sits on the cycle's
+    first day and its Now on the day it was saved, plus any dated readings.
+    A cycle whose Base or Now was copied forward unchanged from the cycle
+    before adds no point -- coaches copied Fall into Winter, and repeating
+    the same numbers would draw a fake drop and recovery."""
+    ensure_tables()
+    pid = int(player_id)
+    today = today or date.today()
+    eng = query_df(
+        f"SELECT season_label, cycle, metric_key, base_value, now_value, updated_at "
+        f"FROM {ENGINE_TABLE} WHERE player_id = :pid", {"pid": pid})
+    rd = query_df(
+        f"SELECT season_label, cycle, metric_key, reading_date, value FROM {READINGS_TABLE} "
+        f"WHERE player_id = :pid AND value IS NOT NULL AND reading_date >= :since",
+        {"pid": pid, "since": READINGS_SINCE})
+    points: dict[str, dict[str, float]] = {k: {} for k in ENGINE_METRIC_KEYS}
+    readings: dict[tuple, list] = {}
+    for _, r in rd.iterrows():
+        if r["metric_key"] in points:
+            readings.setdefault((r["season_label"], r["cycle"], r["metric_key"]), []).append(
+                (str(r["reading_date"])[:10], float(r["value"])))
+
+    def _start(row):
+        try:
+            return date.fromisoformat(cycle_bounds(row["season_label"], row["cycle"])[0])
+        except (ValueError, AttributeError):
+            return None
+
+    rows = [r for _, r in eng.iterrows() if r["metric_key"] in points and _start(r)]
+    rows.sort(key=lambda r: (_start(r), r["metric_key"]))
+    prev: dict[str, tuple] = {}
+    for r in rows:
+        key, start = r["metric_key"], _start(r)
+        base, now = _num(r["base_value"]), _num(r["now_value"])
+        prev_base, prev_now = prev.get(key, (None, None))
+        if base is not None and not _same(base, prev_base):
+            points[key][start.isoformat()] = base
+        cycle_readings = sorted(readings.pop((r["season_label"], r["cycle"], key), []))
+        for d, v in cycle_readings:
+            points[key][d] = v
+        if now is not None and not _same(now, prev_now) and not (
+                cycle_readings and _same(now, cycle_readings[-1][1])):
+            saved = r["updated_at"]
+            day = saved.date() if saved is not None and not pd.isna(saved) else today
+            day = max(day, start + timedelta(days=1),
+                      date.fromisoformat(cycle_readings[-1][0]) if cycle_readings else start)
+            points[key][day.isoformat()] = now
+        prev[key] = (base, now)
+    for (_, _, key), vals in readings.items():
+        for d, v in vals:
+            points[key][d] = v
+    out = [{"metric_key": k, "date": d, "value": v}
+           for k in ENGINE_METRIC_KEYS for d, v in sorted(points[k].items())]
+    return pd.DataFrame(out, columns=["metric_key", "date", "value"])
 
 
 # ============================ VARIABLE-ROW TABLES ===========================
@@ -1435,7 +1526,11 @@ def save_all(player_id, season_label, cycle, *, plan_fields=None, engine_rows=No
     if plan_fields is not None:
         upsert_plan(player_id, season_label, cycle, plan_fields, updated_by=updated_by)
     if engine_rows is not None:
+        before = {r["metric_key"]: r["now_value"]
+                  for r in read_engine_metrics(player_id, season_label, cycle).to_dict("records")}
         upsert_engine_metrics(player_id, season_label, cycle, engine_rows, updated_by=updated_by)
+        record_engine_readings(player_id, season_label, cycle, engine_rows, before,
+                               updated_by=updated_by)
     if gas_rows is not None:
         replace_gas_station(player_id, season_label, cycle, gas_rows, updated_by=updated_by)
     if script_fields is not None:

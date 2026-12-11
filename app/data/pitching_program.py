@@ -45,7 +45,11 @@ _WARMUP = _item("Throw", "Warm-up",
 _POST_THROW = _item("Throw", "Post Throw", "Crossover Symmetry or J Band recovery",
                     "Right after throwing, before sprint or lift")
 
-# Moderate is Sean's Workday Checklist mockup item for item. The velo and
+# Coaches added this to the Low and Mod Day lists for 24 pitchers in the fall;
+# those lists became the Recovery and Moderate day types.
+_HOLD_RUNNERS = _item("Throw", "Hold runners / looks", "10 reps")
+
+# Moderate is Sean's Workday Checklist mockup item for item (plus holds). The velo and
 # recovery days start from the High Day / Low Day lists already on the
 # Development Plan tab (splash_report.WORKDAY_CHECKLIST_DEFAULTS).
 DEFAULT_TEMPLATES: dict[str, dict] = {
@@ -60,6 +64,7 @@ DEFAULT_TEMPLATES: dict[str, dict] = {
         _item("Throw", "Mound prep: feet moving plyo drills 1, 2, 3", "5 w/ 6 oz + 5 w/ 5 oz each",
               "One box per drill", ("1", "2", "3")),
         _item("Throw", "Mound: Mod day command (optional)", "Workday drills · Moderate"),
+        _HOLD_RUNNERS,
         _POST_THROW,
     ]},
     "WB Velo": {"kind": "velo", "items": _simple("Throw", [
@@ -72,7 +77,8 @@ DEFAULT_TEMPLATES: dict[str, dict] = {
         "Plyo velo work", "Crossover Recovery Eccentric", "Gas Station"])},
     "Recovery": {"kind": "recovery", "items": _simple("Recovery", [
         "Dynamic Warm Up", "Recovery Protocol (Video)", "Armored Heat Pre",
-        "Crossover Activation", "Optional 15-20 Throws (Football/Baseball)"])},
+        "Crossover Activation", "Optional 15-20 Throws (Football/Baseball)",
+        "Hold Runners/Looks (10 reps)"])},
     "Off": {"kind": "off", "items": []},
 }
 
@@ -387,6 +393,14 @@ def progress(player_id, first, last) -> dict[str, tuple[int, int]]:
         done = logs.get(iso, set())
         out[iso] = (sum(1 for k in keys if k in done), len(keys))
     return out
+
+
+def arm_feel_log(player_id, first, last) -> dict[str, int]:
+    """{iso date: score} for one pitcher in [first, last]."""
+    rows = ProgramLog.query.filter(ProgramLog.player_id == int(player_id),
+                                   ProgramLog.day >= _day(first), ProgramLog.day <= _day(last),
+                                   ProgramLog.arm_feel.isnot(None)).all()
+    return {r.day.isoformat(): r.arm_feel for r in rows}
 
 
 def arm_feel_between(first, last) -> list[dict]:

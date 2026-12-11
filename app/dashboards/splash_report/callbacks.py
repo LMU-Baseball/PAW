@@ -114,8 +114,6 @@ def register_callbacks(dash_app) -> None:
         State("splash-player", "value"), State("splash-season", "value"),
         State("splash-cycle", "value"),
         State("splash-vision", "value"), State("splash-goals", "value"),
-        State("splash-highday", "value"), State("splash-lowday", "value"),
-        State("splash-modday", "value"),
         State("splash-feetset", "value"), State("splash-feetmoving", "value"),
         State("splash-workday", "value"),
         State("splash-engine-strength-table", "data"),
@@ -127,7 +125,6 @@ def register_callbacks(dash_app) -> None:
         prevent_initial_call=True,
     )
     def _on_save(n_clicks, current_data, player_id, season, cycle, vision, goals,
-                high_day, low_day, mod_day,
                 feet_set, feet_moving, work_day, engine_strength_rows, engine_rom_rows,
                 gas_rows, pen_rows, movement_table_rows, *script_args):
         if not n_clicks or not _is_coach():
@@ -137,11 +134,15 @@ def register_callbacks(dash_app) -> None:
 
         # recovery_video_url has no edit control yet (deferred) -- carry the
         # cached value through (no extra DB read) so a save never blanks it.
-        recovery_url = (current_data or {}).get("plan", {}).get("recovery_video_url", "")
+        cached_plan = (current_data or {}).get("plan", {})
+        recovery_url = cached_plan.get("recovery_video_url", "")
+        # The Low/Mod/High Day lists left the page for the Day Plan's day
+        # types (2026-12-11); carry their saved text through untouched.
         plan_fields = {
             "vision_statement": vision, "training_goals": goals,
-            "high_day_checklist": high_day, "low_day_checklist": low_day,
-            "mod_day_checklist": mod_day,
+            "high_day_checklist": cached_plan.get("high_day_checklist", ""),
+            "low_day_checklist": cached_plan.get("low_day_checklist", ""),
+            "mod_day_checklist": cached_plan.get("mod_day_checklist", ""),
             "feet_set": "\n".join(feet_set or []),
             "feet_moving": "\n".join(feet_moving or []),
             "work_day": "\n".join(work_day or []),
@@ -879,13 +880,15 @@ def _register_program_callbacks(dash_app) -> None:
         Output("splash-tab", "value", allow_duplicate=True),
         Input("splash-player", "value"),
         Input({"type": "prog-cell", "date": ALL}, "n_clicks"),
+        Input({"type": "prog-week-day", "date": ALL}, "n_clicks"),
         Input("prog-prev-day", "n_clicks"), Input("prog-next-day", "n_clicks"),
         Input("prog-prev-weeks", "n_clicks"), Input("prog-next-weeks", "n_clicks"),
         Input("prog-today", "n_clicks"),
         State("prog-selected", "data"), State("prog-window", "data"),
         prevent_initial_call=True,
     )
-    def _on_program_nav(player_id, _cells, _pd, _nd, _pw, _nw, _today, selected, window):
+    def _on_program_nav(player_id, _cells, _week, _pd, _nd, _pw, _nw, _today, selected,
+                        window):
         trig = ctx.triggered_id
         today = date.today()
         if trig == "splash-player":
@@ -897,6 +900,8 @@ def _register_program_callbacks(dash_app) -> None:
         shown = timedelta(weeks=program.WEEKS_SHOWN)
         if isinstance(trig, dict) and trig.get("type") == "prog-cell":
             return trig["date"], no_update, "dayplan"
+        if isinstance(trig, dict) and trig.get("type") == "prog-week-day":
+            return trig["date"], no_update, no_update
         if trig in ("prog-prev-day", "prog-next-day"):
             sel += timedelta(days=-1 if trig == "prog-prev-day" else 1)
             if sel >= win + shown:

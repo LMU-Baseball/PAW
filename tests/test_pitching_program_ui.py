@@ -137,12 +137,22 @@ def test_tick_goes_through_the_page_only_for_the_owner(server):
 def test_every_section_is_its_own_tab_in_meeting_order(server):
     from app.dashboards.splash_report import layout
     assert [label for _, label in layout.TABS] == [
-        "Day Plan", "Calendar", "Athlete Goals", "Bullpen Scripts", "Build the Engine",
-        "Gas Station", "Drills", "Workday Checklists"]
+        "Day Plan", "Calendar", "Bullpen Scripts", "Build the Engine", "Gas Station", "Drills"]
     page = str(_as(server, "coach@lmu.edu", layout.serve_layout))
     for key, _ in layout.TABS:
         assert f"paw-tab-panel paw-tab-{key}" in page
     assert "paw-show-dayplan" in page
+    assert "paw-tab-goals" not in page and "paw-tab-workday" not in page
+    assert "paw-hero" in page and "paw-card-split" in page
+
+
+def test_day_plan_shows_the_week_and_arm_feel_beside_the_checklist(server):
+    with server.app_context():
+        P.set_arm_feel(PID, date.today(), 2)
+    page = str(_as(server, "p@lmu.edu",
+                   lambda: program.day_view(PID, date.today().isoformat(), is_coach=False)))
+    assert "THIS WEEK" in page and "ARM FEEL" in page
+    assert page.count("'type': 'prog-week-day'") == 7
 
 
 def test_tapping_a_calendar_day_opens_the_day_plan_tab(server):
@@ -157,7 +167,7 @@ def test_tapping_a_calendar_day_opens_the_day_plan_tab(server):
     body = {"output": nav["output"],
             "outputs": [{"id": i.split("@")[0], "property": p} for i, p in outs],
             "inputs": [{"id": "splash-player", "property": "value", "value": PID},
-                       [{"id": cell, "property": "n_clicks", "value": 1}],
+                       [{"id": cell, "property": "n_clicks", "value": 1}], [],
                        *[{"id": i, "property": "n_clicks", "value": 0} for i in (
                            "prog-prev-day", "prog-next-day", "prog-prev-weeks",
                            "prog-next-weeks", "prog-today")]],
