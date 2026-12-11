@@ -279,7 +279,7 @@ def day_view(player_id, iso: str, *, is_coach: bool) -> html.Div:
     if is_coach:
         parts.append(_day_editor(player_id, iso, plan))
     # One centered column (2026-12-11, Brad: a side panel left a blank
-    # strip under it), with the week and arm-feel cards side by side up top.
+    # strip under it), with the week and then arm-feel cards on top.
     glance = html.Div([_week_glance(player_id, d), _arm_trend(player_id, d)],
                       className="paw-day-glance")
     return html.Div([parts[0], glance, *parts[1:]])
