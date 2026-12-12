@@ -23,7 +23,7 @@ def engine(tmp_path, monkeypatch):
     eng.dispose()
 
 
-def _pitch(pt="4-Seam", velo=88.0, result="Strike", swinging="No"):
+def _pitch(pt="Fastball", velo=88.0, result="Strike", swinging="No"):
     return {"pitch_type": pt, "velo": velo, "result": result, "swinging": swinging}
 
 
@@ -47,7 +47,7 @@ def test_save_then_read_round_trip(engine):
     assert pen["sets"] == {1: {"script_type": "Execution", "script_number": 2},
                            2: {"script_type": "Velo", "script_number": None}}
     assert [(r["pitch_no"], r["pitch_type"], r["velo"], r["result"], r["swinging"])
-            for r in pen["pitches"][1]] == [(1, "4-Seam", 88.0, "Strike", "No"),
+            for r in pen["pitches"][1]] == [(1, "Fastball", 88.0, "Strike", "No"),
                                             (2, "Slider", 79.4, "Ball", "Yes")]
     assert [r["pitch_type"] for r in pen["pitches"][2]] == ["Changeup"]
 
@@ -56,7 +56,7 @@ def test_blank_rows_are_dropped_and_the_rest_renumbered(engine):
     blank = LB.blank_row()
     LB.save_pen(PID, DAY, _sets(), {1: [blank, _pitch(), blank, _pitch("Cutter", 85.0)], 2: []})
     assert [(r["pitch_no"], r["pitch_type"]) for r in LB.read_pen(PID, DAY)["pitches"][1]] == [
-        (1, "4-Seam"), (2, "Cutter")]
+        (1, "Fastball"), (2, "Cutter")]
 
 
 def test_resaving_replaces_the_pen_so_removed_rows_are_gone(engine):
@@ -105,13 +105,13 @@ def test_pen_dates_and_velo_history(engine):
 
 def test_summaries():
     rows = [_pitch(velo=88.0), _pitch("Slider", 79.0, "Ball", "Yes"),
-            _pitch("2-Seam", 89.5, "Strike", "Yes"), LB.blank_row(),
+            _pitch("Sinker", 89.5, "Strike", "Yes"), LB.blank_row(),
             {"pitch_type": "Changeup", "velo": None, "result": None, "swinging": None}]
     s = LB.summarize(rows)
     assert s == {"pitches": 4, "strikes": 2, "strike_pct": 66.7, "swings": 2,
                  "max_velo": 89.5, "avg_velo": 85.5, "fb_max": 89.5}
     assert [(r["pitch_type"], r["pitches"], r["max_velo"]) for r in LB.by_pitch_type(rows)] == [
-        ("4-Seam", 1, 88.0), ("2-Seam", 1, 89.5), ("Slider", 1, 79.0), ("Changeup", 1, None)]
+        ("Fastball", 1, 88.0), ("Sinker", 1, 89.5), ("Slider", 1, 79.0), ("Changeup", 1, None)]
     assert LB.summarize([])["strike_pct"] is None
 
 
@@ -144,7 +144,7 @@ def test_callback_helpers_save_and_reload(engine, monkeypatch):
     msg = callbacks.save(PID, DAY, ["Execution", "Velo"], [1, None], [rows, []], updated_by=3)
     assert msg == f"Saved 1 pitch for {DAY}."
     data, types, scripts, saved, history = callbacks.load(PID, DAY)
-    assert len(data[0]) == LB.DEFAULT_ROWS and data[0][0]["pitch_type"] == "4-Seam"
+    assert len(data[0]) == LB.DEFAULT_ROWS and data[0][0]["pitch_type"] == "Fastball"
     assert types == ["Execution", "Velo"] and scripts == [1, None]
     assert saved == [{"label": DAY, "value": DAY}]
     bad = callbacks.save(PID, DAY, ["Execution", None], [None, None],
@@ -228,3 +228,60 @@ def test_new_tables_are_not_created_in_the_shared_db_by_these_tests(engine):
     with engine.connect() as conn:
         names = {r[0] for r in conn.execute(text("SELECT name FROM sqlite_master"))}
     assert {LB.SETS_TABLE, LB.PITCHES_TABLE} <= names
+
+
+def test_script_codes_map_to_pitch_types_and_the_rest_show_as_a_cue():
+    assert LB.script_pitch("FB") == ("Fastball", None)
+    assert LB.script_pitch(" si ") == ("Sinker", None)
+    assert LB.script_pitch("SW") == ("Sweeper", None)
+    assert LB.script_pitch("Slider") == ("Slider", None)
+    assert LB.script_pitch("Choice") == (None, "Choice")
+    assert LB.script_pitch("Wind  Up") == (None, "Wind Up")
+    assert LB.script_pitch("SK") == (None, "SK")
+    assert LB.script_pitch("") == (None, None)
+
+
+def test_picking_a_script_fills_pitch_types_but_never_over_typed_work(monkeypatch):
+    from app.dashboards.live_bullpen import callbacks
+    from app.data import splash_report as SR
+    seen = {}
+
+    def fake(pid, season, cycle, n):
+        seen["key"] = (pid, season, cycle, n)
+        return pd.DataFrame({"pitch_type": ["FB", "Choice", "", "SL", "SI"]})
+
+    monkeypatch.setattr(SR, "read_script_rows", fake)
+    monkeypatch.setattr(callbacks, "_is_coach", lambda: True)
+    blank = [{**LB.blank_row(), "pitch_no": i} for i in range(1, 17)]
+    rows, prefill = callbacks.fill_from_script(4, PID, DAY, blank, [])
+    assert seen["key"] == (PID, "2026/2027", "Winter", 4)
+    assert [(r["pitch_type"], r.get("cue")) for r in rows[:5]] == [
+        ("Fastball", None), (None, "Choice"), ("Slider", None), ("Sinker", None),
+        (None, None)]
+    assert len(rows) == LB.DEFAULT_ROWS and prefill == ["Fastball", None, "Slider", "Sinker"]
+    # Switching scripts before anything is typed refills.
+    assert callbacks.fill_from_script(5, PID, DAY, rows, prefill)[0] is not callbacks.no_update
+    # A velo typed, or a pitch type changed by hand, blocks any refill.
+    typed = [dict(r) for r in rows]
+    typed[0]["velo"] = 90.1
+    assert callbacks.fill_from_script(5, PID, DAY, typed, prefill) == (
+        callbacks.no_update, callbacks.no_update)
+    changed = [dict(r) for r in rows]
+    changed[1]["pitch_type"] = "Changeup"
+    assert callbacks.fill_from_script(5, PID, DAY, changed, prefill)[0] is callbacks.no_update
+    # A saved pen opened for editing (no prefill) is never overwritten.
+    saved = [{**_pitch(velo=None, result=None, swinging=None), "pitch_no": 1}]
+    assert callbacks.fill_from_script(5, PID, DAY, saved, [])[0] is callbacks.no_update
+    # Players can't trigger it.
+    monkeypatch.setattr(callbacks, "_is_coach", lambda: False)
+    assert callbacks.fill_from_script(4, PID, DAY, blank, [])[0] is callbacks.no_update
+
+
+def test_cue_is_not_saved_and_old_pitch_names_read_as_new(engine):
+    rows = [{**LB.blank_row(), "cue": "Choice"}, {**_pitch("4-Seam"), "cue": None},
+            _pitch("2-Seam", 88.0)]
+    assert LB.save_pen(PID, DAY, _sets(), {1: rows, 2: []}) == 2
+    with engine.begin() as conn:
+        conn.execute(text(f"UPDATE {LB.PITCHES_TABLE} SET pitch_type = '2-Seam' "
+                          "WHERE pitch_no = 2"))
+    assert [p["pitch_type"] for p in LB.read_pen(PID, DAY)["pitches"][1]] == ["Fastball", "Sinker"]

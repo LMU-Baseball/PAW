@@ -29,9 +29,19 @@ N_SETS = 2
 DEFAULT_ROWS = 16
 MAX_ROWS = 60
 
-PITCH_TYPES: tuple[str, ...] = ("4-Seam", "2-Seam", "Cutter", "Curveball", "Slider",
+PITCH_TYPES: tuple[str, ...] = ("Fastball", "Sinker", "Cutter", "Curveball", "Slider",
                                 "Sweeper", "Changeup", "Splitter", "Knuckleball")
-FASTBALLS = frozenset({"4-Seam", "2-Seam"})
+FASTBALLS = frozenset({"Fastball", "Sinker"})
+# 2026-12-12, Brad: "4-Seam" is shown as Fastball and "2-Seam" as Sinker.
+# Nothing was saved under the old names, but a row that was is read as the new.
+_RENAMED = {"4-Seam": "Fastball", "2-Seam": "Sinker"}
+
+# Built on the Bluff script rows are typed freely; these are the codes coaches
+# use for a single pitch. Anything else ("Choice", "Shuffle", "Wind Up", an
+# unclear code) fills no pitch type and shows the script's word instead.
+SCRIPT_CODES = {"FB": "Fastball", "SI": "Sinker", "CT": "Cutter", "CB": "Curveball",
+                "SL": "Slider", "SW": "Sweeper", "CH": "Changeup", "SPL": "Splitter",
+                **{pt.upper(): pt for pt in PITCH_TYPES}}
 RESULTS: tuple[str, ...] = ("Ball", "Strike")
 SWING: tuple[str, ...] = ("Yes", "No")
 SCRIPT_TYPES: tuple[str, ...] = ("Execution", "Pitch Design", "Velo")
@@ -127,7 +137,8 @@ def clean_rows(rows: list[dict]) -> list[dict]:
                                  f"{VELO_RANGE[0]:.0f}-{VELO_RANGE[1]:.0f} mph).")
         out.append({
             "pitch_no": n,
-            "pitch_type": _choice(row.get("pitch_type"), PITCH_TYPES, "pitch type", n),
+            "pitch_type": _choice(_RENAMED.get(row.get("pitch_type"), row.get("pitch_type")),
+                                  PITCH_TYPES, "pitch type", n),
             "velo": velo,
             "result": _choice(row.get("result"), RESULTS, "ball/strike", n),
             "swinging": _choice(row.get("swinging"), SWING, "swinging", n),
@@ -162,7 +173,8 @@ def read_pen(player_id, pen_date, engine=None) -> dict:
         n = int(p["set_number"])
         if n in out["pitches"]:
             out["pitches"][n].append({
-                "pitch_no": int(p["pitch_no"]), "pitch_type": p["pitch_type"],
+                "pitch_no": int(p["pitch_no"]),
+                "pitch_type": _RENAMED.get(p["pitch_type"], p["pitch_type"]),
                 "velo": None if p["velo"] is None else float(p["velo"]),
                 "result": p["result"], "swinging": p["swinging"]})
     return out
@@ -296,3 +308,44 @@ def script_options(player_id, pen_date, script_type=None) -> list[dict]:
             label += f" ({r.script_type})"
         out.append({"label": label, "value": int(r.script_number)})
     return out
+
+
+def script_pitch(raw) -> tuple[str | None, str | None]:
+    """(pitch type, script word to show) for one Bluff script row."""
+    word = " ".join(str(raw or "").split())
+    if not word:
+        return None, None
+    pitch = SCRIPT_CODES.get(word.upper())
+    return (pitch, None) if pitch else (None, word)
+
+
+def script_rows(player_id, pen_date, script_number) -> list[dict]:
+    """A set's rows pre-filled from a Built on the Bluff script (2026-12-12,
+    coaches: pick the script and the pitch types fill in; velo, ball/strike
+    and swing are typed as the pen is thrown). `cue` is the script's word
+    for a row that isn't one pitch type; it is shown, never saved."""
+    if player_id in (None, "") or not pen_date or script_number in (None, ""):
+        return []
+    d = _iso(pen_date)
+    df = SR.read_script_rows(int(player_id), seasons.season_label_for(d),
+                             SR.cycle_for_date(d), int(script_number))
+    out = []
+    for raw in df["pitch_type"] if "pitch_type" in df else []:
+        pitch, cue = script_pitch(raw)
+        if pitch or cue:
+            out.append({**blank_row(), "pitch_type": pitch, "cue": cue})
+    return out
+
+
+def untouched(rows: list[dict], prefill: list) -> bool:
+    """True when nothing in a set was typed by a coach: no velo, ball/strike
+    or swing, and every pitch type is blank or the one a script filled in.
+    Only then may picking a script (re)fill the set."""
+    prefill = list(prefill or [])
+    for i, r in enumerate(rows or []):
+        if any(r.get(k) not in (None, "") for k in ("velo", "result", "swinging")):
+            return False
+        pt = r.get("pitch_type")
+        if pt not in (None, "") and (i >= len(prefill) or prefill[i] != pt):
+            return False
+    return True

@@ -47,6 +47,7 @@ def set_card(n: int, rows: list[dict], script_type, script_number, script_opts, 
         html.H3(f"Set {n}", style={"color": shell.CRIMSON, "margin": "0 0 8px"}),
         controls,
         tables.set_table(n, rows, editable),
+        dcc.Store(id=f"lb-set{n}-prefill", data=[]),
         add,
         html.Div(tables.summary_line(rows), id=f"lb-set{n}-summary"),
     ], style={**_CARD, "flex": "1 1 420px", "minWidth": "0"})
