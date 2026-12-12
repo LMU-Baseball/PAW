@@ -49,6 +49,15 @@ def save(pitcher, pen_date, types, scripts, set_data, updated_by=None) -> str:
     return f"Saved {count} pitch{'es' if count != 1 else ''} for {pen_date}."
 
 
+def fill_from_script(script_number, pitcher, pen_date, rows, prefill):
+    """Picking a script fills the set's pitch types, but never over anything
+    a coach typed. Returns (rows, prefill) or no_update for both."""
+    if not _is_coach() or not LB.untouched(rows, prefill):
+        return no_update, no_update
+    filled = LB.script_rows(pitcher, pen_date, script_number)
+    return tables.padded_rows(filled), [r["pitch_type"] for r in filled]
+
+
 def register_callbacks(app) -> None:
     @app.callback(
         *[Output(f"lb-set{n}-table", "data") for n in SETS],
@@ -57,13 +66,15 @@ def register_callbacks(app) -> None:
         Output("lb-saved", "options"),
         Output("lb-history", "children"),
         Output("lb-status", "children"),
+        *[Output(f"lb-set{n}-prefill", "data") for n in SETS],
         Input("lb-pitcher", "value"),
         Input("lb-date", "date"),
         prevent_initial_call=True,
     )
     def _on_pick(pitcher, pen_date):
         data, types, scripts, saved, history = load(pitcher, pen_date)
-        return (*data, *types, *scripts, saved, tables.history_line(history), "")
+        return (*data, *types, *scripts, saved, tables.history_line(history), "",
+                *[[] for _ in SETS])
 
     @app.callback(Output("lb-date", "date"), Input("lb-saved", "value"),
                   prevent_initial_call=True)
@@ -76,6 +87,16 @@ def register_callbacks(app) -> None:
                       Input(f"lb-set{n}-type", "value"))
         def _script_options(pitcher, pen_date, script_type):
             return LB.script_options(pitcher, pen_date, script_type)
+
+        @app.callback(Output(f"lb-set{n}-table", "data", allow_duplicate=True),
+                      Output(f"lb-set{n}-prefill", "data", allow_duplicate=True),
+                      Input(f"lb-set{n}-script", "value"),
+                      State("lb-pitcher", "value"), State("lb-date", "date"),
+                      State(f"lb-set{n}-table", "data"),
+                      State(f"lb-set{n}-prefill", "data"),
+                      prevent_initial_call=True)
+        def _fill_from_script(script_number, pitcher, pen_date, rows, prefill):
+            return fill_from_script(script_number, pitcher, pen_date, rows, prefill)
 
         @app.callback(Output(f"lb-set{n}-table", "data", allow_duplicate=True),
                       Input(f"lb-set{n}-add", "n_clicks"),

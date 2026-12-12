@@ -31,6 +31,7 @@ def set_table(set_number: int, rows: list[dict], editable: bool) -> dash_table.D
         id=f"lb-set{set_number}-table",
         columns=[
             {"name": "#", "id": "pitch_no", "editable": False},
+            {"name": "Script", "id": "cue", "editable": False},
             {"name": "Pitch Type", "id": "pitch_type", "presentation": "dropdown"},
             {"name": "Velo", "id": "velo", "type": "numeric"},
             {"name": "Ball/Strike", "id": "result", "presentation": "dropdown"},
@@ -46,7 +47,9 @@ def set_table(set_number: int, rows: list[dict], editable: bool) -> dash_table.D
         style_header=_HEADER,
         style_cell=_CELL,
         style_cell_conditional=[{"if": {"column_id": "pitch_no"}, "minWidth": "36px",
-                                 "width": "36px", "color": "#777"}],
+                                 "width": "36px", "color": "#777"},
+                                {"if": {"column_id": "cue"}, "color": "#777",
+                                 "fontStyle": "italic"}],
         style_data_conditional=[
             {"if": {"filter_query": "{result} = 'Strike'", "column_id": "result"},
              "backgroundColor": "#f8dddd"},
