@@ -28,7 +28,7 @@ _RECRUIT_AUTH_ENDPOINTS = {
     "auth.login", "auth.logout", "auth.account", "auth.sign_out_everywhere",
     "auth.change_password", "auth.verify_email", "auth.resend_verification",
     "auth.forgot_password", "auth.reset_password", "auth.login_code",
-    "auth.forge_digest_setting",
+    "auth.email_settings",
 }
 
 

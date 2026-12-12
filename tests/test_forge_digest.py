@@ -191,10 +191,10 @@ def test_account_page_toggle_for_pitchers_coaches_and_recruits_only(app):
     assert b"Forge emails" not in _login(app, "h@lmu.edu").get("/account").data
     rec = _login(app, "rec@gmail.com")
     assert b"Forge emails" in rec.get("/account").data
-    rec.post("/account/forge-digest", data={"save_digest": "1"})
+    rec.post("/account/email-settings", data={"save_emails": "1"})
     with app.app_context():
         assert D.is_muted(_user("rec@gmail.com").id)
-    rec.post("/account/forge-digest", data={"digest": "y", "save_digest": "1"})
+    rec.post("/account/email-settings", data={"digest": "y", "save_emails": "1"})
     with app.app_context():
         assert not D.is_muted(_user("rec@gmail.com").id)
 

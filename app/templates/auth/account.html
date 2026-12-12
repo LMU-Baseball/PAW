@@ -28,31 +28,28 @@
     <div style="margin-top: 16px;">{{ form.submit(class="btn") }}</div>
   </form>
 
-  {% if digest_form %}
-  <h3 style="margin: 28px 0 6px;">Forge emails</h3>
-  <form method="post" action="{{ url_for('auth.forge_digest_setting') }}">
-    {{ digest_form.hidden_tag() }}
+  {% if email_form %}
+  <form method="post" action="{{ url_for('auth.email_settings') }}">
+    {{ email_form.hidden_tag() }}
+    {% if shows_digest %}
+    <h3 style="margin: 28px 0 6px;">Forge emails</h3>
     <label style="display: flex; align-items: center; gap: 6px; font-weight: normal; margin: 4px 0 10px;">
-      {{ digest_form.digest(style="width: auto; margin: 0;") }} {{ digest_form.digest.label.text }}
+      {{ email_form.digest(style="width: auto; margin: 0;") }} {{ email_form.digest.label.text }}
     </label>
     <div style="font-size: 13px; color: #666; margin-bottom: 8px;">
       Only sent when there's something new you haven't read.
     </div>
-    {{ digest_form.save_digest(class="btn") }}
-  </form>
-  {% endif %}
-
-  {% if weekly_form %}
-  <h3 style="margin: 28px 0 6px;">Weekly summary</h3>
-  <form method="post" action="{{ url_for('auth.paw_weekly_setting') }}">
-    {{ weekly_form.hidden_tag() }}
+    {% endif %}
+    {% if shows_weekly %}
+    <h3 style="margin: 28px 0 6px;">Weekly summary</h3>
     <label style="display: flex; align-items: center; gap: 6px; font-weight: normal; margin: 4px 0 10px;">
-      {{ weekly_form.weekly(style="width: auto; margin: 0;") }} {{ weekly_form.weekly.label.text }}
+      {{ email_form.weekly(style="width: auto; margin: 0;") }} {{ email_form.weekly.label.text }}
     </label>
     <div style="font-size: 13px; color: #666; margin-bottom: 8px;">
       Last week's sign-ups (non-LMU emails flagged), Forge activity, and the games and bullpens loaded.
     </div>
-    {{ weekly_form.save_weekly(class="btn") }}
+    {% endif %}
+    {{ email_form.save_emails(class="btn") }}
   </form>
   {% endif %}
 

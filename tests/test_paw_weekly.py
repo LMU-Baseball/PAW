@@ -190,15 +190,15 @@ def test_account_page_toggle_is_admins_only(app):
     assert b"Weekly summary" not in _login(app, "a@lmu.edu").get("/account").data
     not_admin = _login(app, "coach3@lmu.edu")
     assert b"Weekly summary" not in not_admin.get("/account").data
-    not_admin.post("/account/paw-weekly", data={"save_weekly": "1"})
+    not_admin.post("/account/email-settings", data={"save_emails": "1"})
     with app.app_context():
         assert not W.is_muted(_user("coach3@lmu.edu").id)
     coach = _login(app, "coach@lmu.edu")
     assert b"Weekly summary" in coach.get("/account").data
-    coach.post("/account/paw-weekly", data={"save_weekly": "1"})
+    coach.post("/account/email-settings", data={"save_emails": "1"})
     with app.app_context():
         assert W.is_muted(_user("coach@lmu.edu").id)
-    coach.post("/account/paw-weekly", data={"weekly": "y", "save_weekly": "1"})
+    coach.post("/account/email-settings", data={"weekly": "y", "save_emails": "1"})
     with app.app_context():
         assert not W.is_muted(_user("coach@lmu.edu").id)
 
@@ -228,3 +228,18 @@ def test_player_health_when_nothing_logged(app, mail_on):
     with app.app_context():
         W.run_due(_slot_utc())
     assert "PLAYER HEALTH: no arm-feel ratings logged this week." in mail_on[0].get_content()
+
+
+def test_one_save_button_sets_forge_and_weekly_together(app):
+    from app.data import forge_digest as D
+    coach = _login(app, "coach@lmu.edu")
+    page = coach.get("/account").data
+    assert page.count(b"Save email settings") == 1
+    assert b"Save weekly setting" not in page and b"Save email setting<" not in page
+    coach.post("/account/email-settings", data={"weekly": "y", "save_emails": "1"})
+    with app.app_context():
+        uid = _user("coach@lmu.edu").id
+        assert D.is_muted(uid) and not W.is_muted(uid)
+    coach.post("/account/email-settings", data={"digest": "y", "save_emails": "1"})
+    with app.app_context():
+        assert not D.is_muted(uid) and W.is_muted(uid)
