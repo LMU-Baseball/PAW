@@ -137,11 +137,12 @@ class ForgeFile(db.Model):
     content_type = db.Column(db.String(128), nullable=False, default="application/octet-stream")
     key = db.Column(db.String(512))
     upload_id = db.Column(db.String(512))
+    tag = db.Column(db.String(16))
     created_at = db.Column(db.DateTime, nullable=False, default=_now)
 
     def to_dict(self) -> dict:
         return {"id": self.id, "status": self.status, "name": self.name, "size": self.size,
-                "kind": self.kind}
+                "kind": self.kind, "tag": self.tag}
 
 
 class ForgePost(db.Model):
@@ -200,6 +201,7 @@ _ADDED_COLUMNS = (
     ("forge_posts", "edited_at", "edited_at DATETIME"),
     ("forge_posts", "file_id", "file_id INTEGER"),
     ("forge_posts", "reacted_at", "reacted_at DATETIME"),
+    ("forge_files", "tag", "tag VARCHAR(16)"),
 )
 
 
@@ -272,8 +274,9 @@ def sync_channels() -> list[ForgeChannel]:
     for channel in ForgeChannel.query.filter(ForgeChannel.user_id.isnot(None)).all():
         if channel.user.role == "player" and channel.user.player_type is None:
             channel.user.player_type = "pitcher"
-    pitchers = User.query.filter(User.role == "player", User.is_active.is_(True),
-                                 User.player_type.in_(PITCHER_TYPES)).all()
+    pitchers = User.query.filter(User.is_active.is_(True), db.or_(
+        db.and_(User.role == "player", User.player_type.in_(PITCHER_TYPES)),
+        User.role == "recruit")).all()
     owned = {c.user_id: c for c in ForgeChannel.query.filter(
         ForgeChannel.user_id.in_([u.id for u in pitchers])).all()} if pitchers else {}
     channels = []
@@ -295,22 +298,44 @@ def sandbox_channel() -> ForgeChannel:
     return ch
 
 
+def is_recruit_channel(channel: ForgeChannel) -> bool:
+    return channel.user is not None and channel.user.role == "recruit"
+
+
 def can_view(user, channel: ForgeChannel) -> bool:
-    return bool(user.is_authenticated and (user.is_coach or not channel.is_sandbox))
+    """Coaches see every channel. A recruit sees only their own. Players see
+    the team's pitcher channels, but not the coach test channel or recruits'."""
+    if not user.is_authenticated:
+        return False
+    if user.is_coach:
+        return True
+    if getattr(user, "is_recruit", False):
+        return channel.user_id == user.id
+    return not channel.is_sandbox and not is_recruit_channel(channel)
 
 
 def get_channel(channel_id: int) -> ForgeChannel | None:
     return db.session.get(ForgeChannel, channel_id)
 
 
-def channels_for(viewer) -> list[dict]:
-    """The pitcher channels, with the coach-only test channel first for
-    coaches. Coaches get unread badges on every channel; players only on
-    their own, so they aren't clicking through teammates' channels just to
-    clear badges."""
-    channels = sync_channels()
-    if viewer.is_coach:
-        channels = [sandbox_channel()] + channels
+GROUPS = ("team", "recruits")
+
+
+def channels_for(viewer, group: str = "team") -> list[dict]:
+    """The team's pitcher channels, with the coach-only test channel first for
+    coaches; or, for a coach asking for group="recruits", the recruits'
+    channels. A recruit only ever gets their own channel. Coaches get unread
+    badges on every channel; players only on their own, so they aren't
+    clicking through teammates' channels just to clear badges."""
+    synced = sync_channels()
+    if getattr(viewer, "is_recruit", False):
+        channels = [c for c in synced if c.user_id == viewer.id]
+    elif viewer.is_coach and group == "recruits":
+        channels = [c for c in synced if is_recruit_channel(c)]
+    else:
+        channels = [c for c in synced if not is_recruit_channel(c)]
+        if viewer.is_coach:
+            channels = [sandbox_channel()] + channels
     unread = unread_counts(viewer.id)
     out = []
     for c in channels:
@@ -484,6 +509,12 @@ def unread_counts(user_id: int) -> dict[int, int]:
     return counts
 
 
+def recruit_unread(viewer) -> int:
+    """Unread posts across every recruit channel, for the coaches' Recruits switch."""
+    recruit_ids = {c.id for c in sync_channels() if is_recruit_channel(c)}
+    return sum(n for cid, n in unread_counts(viewer.id).items() if cid in recruit_ids)
+
+
 def total_unread(user_id: int) -> int:
     return sum(unread_counts(user_id).values())
 
@@ -519,11 +550,17 @@ def set_video(video: ForgeVideo, **fields) -> None:
 
 # --- files ---
 
-def create_file(channel_id: int, uploader, name: str, size: int) -> ForgeFile:
+# Labels a coach can put on an uploaded file; players filter their channel by them.
+FILE_TAGS = ("uplift",)
+
+
+def create_file(channel_id: int, uploader, name: str, size: int,
+                tag: str | None = None) -> ForgeFile:
     name = (name or "file").strip()[:255] or "file"
     kind, content_type = file_kind(name)
+    tag = tag if tag in FILE_TAGS and uploader.is_coach else None
     f = ForgeFile(channel_id=channel_id, uploader_id=uploader.id, name=name, size=size,
-                  kind=kind, content_type=content_type, status="uploading")
+                  kind=kind, content_type=content_type, status="uploading", tag=tag)
     db.session.add(f)
     db.session.commit()
     return f

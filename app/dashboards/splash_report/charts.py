@@ -2,10 +2,13 @@
 Design movement plot (per-script average HB/IVB per pitch type)."""
 from __future__ import annotations
 
+from datetime import date, timedelta
+
 import pandas as pd
 import plotly.graph_objects as go
 
 from app.dashboards.bullpen.charts import _ellipse_xy
+from app.data import splash_report as SR
 from app.reports.plots import color_for
 
 # Fixed per-script colors (not cycled) so a script's line color is stable
@@ -191,4 +194,46 @@ def scripts_movement_fig(movement_by_script: dict, selected: list[int] | None = 
         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(255,255,255,0.85)",
         font=dict(family="Teko, sans-serif"),
         legend=dict(orientation="h", y=-0.32, x=0.5, xanchor="center"))
+    return fig
+
+
+_ZONE = {"red": "rgba(192,25,58,0.10)", "yellow": "rgba(217,164,0,0.12)",
+         "ok": "rgba(74,143,74,0.12)"}
+
+
+def engine_trend_fig(points: list[dict], metric_key: str, unit: str) -> go.Figure:
+    """One Strength/ROM metric over time (`SR.read_engine_history` rows for
+    that metric), shaded red/yellow/green by its ENGINE_THRESHOLDS."""
+    pts = sorted((p for p in points if p.get("metric_key") == metric_key),
+                 key=lambda p: p["date"])
+    th = SR.ENGINE_THRESHOLDS.get(metric_key) or {}
+    red, green = th.get("red"), th.get("green")
+    fig = go.Figure()
+    fig.update_layout(
+        height=150, margin=dict(l=34, r=8, t=6, b=24), showlegend=False,
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(255,255,255,0.9)",
+        font=dict(family="Teko, sans-serif", size=13),
+        xaxis=dict(showgrid=False, tickformat="%b %-d", nticks=5),
+        yaxis=dict(gridcolor="#eee", zeroline=False))
+    if not pts:
+        fig.update_layout(xaxis=dict(visible=False), yaxis=dict(visible=False), annotations=[
+            dict(text="No tests saved yet", showarrow=False, font=dict(size=15, color="#888"))])
+        return fig
+    vals = [p["value"] for p in pts]
+    marks = [v for v in (*vals, red, green) if v is not None]
+    span = max(marks) - min(marks) or max(abs(max(marks)) * 0.1, 1)
+    lo, hi = min(marks) - span * 0.25, max(marks) + span * 0.25
+    if red is not None and green is not None:
+        for y0, y1, zone in ((lo, red, "red"), (red, green, "yellow"), (green, hi, "ok")):
+            fig.add_hrect(y0=y0, y1=y1, fillcolor=_ZONE[zone], line_width=0, layer="below")
+    fig.add_trace(go.Scatter(
+        x=[p["date"] for p in pts], y=vals, mode="lines+markers+text" if len(pts) <= 6
+        else "lines+markers", text=[f"{v:g}" for v in vals], textposition="top center",
+        line=dict(color="#9A0021", width=3), marker=dict(size=8, color="#9A0021"),
+        hovertemplate=f"%{{x|%b %-d, %Y}}<br>%{{y:g}} {unit}<extra></extra>"))
+    fig.update_yaxes(range=[lo, hi])
+    if len(pts) == 1:
+        d = date.fromisoformat(pts[0]["date"][:10])
+        fig.update_xaxes(range=[(d - timedelta(days=20)).isoformat(),
+                                (d + timedelta(days=20)).isoformat()])
     return fig
