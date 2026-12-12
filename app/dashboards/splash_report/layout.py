@@ -1,4 +1,4 @@
-"""Built on the Bluff page shell: filters, sidebar, and the whole editable body.
+"""Built on the Bluff page shell: filters, the player card, and the tabs.
 
 Data is loaded ONCE per (player, season, cycle) into a `dcc.Store`
 (`load_data` / `render_from_data`, wired up in `callbacks.py`) instead of on
@@ -21,6 +21,7 @@ from app.dashboards import date_range as dr  # noqa: F401  (kept for parity w/ o
 from app.dashboards.pitching import selectors
 from app.dashboards.shell import BLUE, CRIMSON, PHOTO_PLACEHOLDER, header, edit_save_buttons
 from app.dashboards.splash_report import body_visual, charts, tables
+from app.dashboards.splash_report.tabs import program
 
 # A crimson-tinted wash + thin top accent instead of a flat white box (2026-
 # 09-10 planning session: "add color and gradients... similar to the Velo
@@ -207,14 +208,6 @@ def _bullet_view(text: str, empty_msg: str = "Nothing entered yet.",
         return html.Li(x)
 
     return html.Ul([_item(x) for x in items], style={"margin": "0", "paddingLeft": "18px"})
-
-
-def _text_section(title: str, text: str, *, editable: bool, input_id: str) -> html.Div:
-    """High/Low/Mod Day checklist + Vision Statement + Player Training
-    Goals: free-text bulleted notes (one bullet per line)."""
-    child = dcc.Textarea(id=input_id, value=text, style=_TEXTAREA_STYLE) \
-        if editable else _bullet_view(text)
-    return _card(title, child)
 
 
 def _drill_catalog_controls(section_key: str, drill_options: list[str]) -> html.Div:
@@ -452,51 +445,10 @@ def _recovery_section(recovery_videos: list[dict], all_videos: list[dict], *,
     return _card("Recovery Protocols", html.Div(children))
 
 
-# 2026-09-14 layout test (Brad: "test this out and I will report back if we
-# want to keep it or revert") -- Feet Set/Feet Moving/Work Day/Recovery
-# Protocols moved to the left sidebar (see `training_boxes_column`), where the
-# skeleton visuals used to sit. See `[[splash-report-right-wall-layout-test]]`
-# memory for the before-state screenshot if this gets reverted.
-#
-# 2026-09-26 (Brad, diagram + screenshot): swapped what lives in the center
-# column vs. the sidebar. Center used to hold the Pre-Throw/Post-Throw
-# checklists (now High/Low/Mod Day, moved to the sidebar -- see
-# `workday_checklists_column`); it now holds Vision Statement + Player
-# Training Goals instead (moved up from the sidebar).
-def profile_text_row(plan: dict, *, editable: bool) -> html.Div:
-    sections = [
-        _text_section("Vision Statement", plan["vision_statement"],
-                     editable=editable, input_id="splash-vision"),
-        _text_section("Player Training Goals", plan["training_goals"],
-                     editable=editable, input_id="splash-goals"),
-    ]
-    return html.Div(sections, className="paw-chart-grid",
-                    style={"display": "grid", "gridTemplateColumns": "1fr 1fr", "gap": "10px"})
-
-
-def workday_checklists_column(plan: dict, *, editable: bool) -> html.Div:
-    """Low Day / Mod Day / High Day, stacked single-column, in that order
-    top to bottom (2026-09-27, Brad) -- lands in the narrow (290px) left
-    sidebar, same spot Vision Statement/Player Training Goals used to
-    occupy (see `sidebar`)."""
-    sections = [
-        _text_section("Low Day", plan["low_day_checklist"],
-                     editable=editable, input_id="splash-lowday"),
-        _text_section("Mod Day", plan["mod_day_checklist"],
-                     editable=editable, input_id="splash-modday"),
-        _text_section("High Day", plan["high_day_checklist"],
-                     editable=editable, input_id="splash-highday"),
-    ]
-    return html.Div(sections)
-
-
 def training_boxes_column(plan: dict, *, editable: bool, is_coach: bool,
                           drill_options: list[str], videos: dict,
                           manage_videos_open: bool = False) -> html.Div:
-    """Feet Set / Feet Moving / Work Day / Recovery Protocols, stacked
-    single-column -- this lands in the narrow (290px) left sidebar, too
-    tight for a 2-column grid like `profile_text_row` uses in the wider
-    center column."""
+    """Feet Set / Feet Moving / Work Day / Recovery Protocols -- the Drills tab."""
     sections = [
         _drill_section("Feet Set", plan["feet_set"], editable=editable, is_coach=is_coach,
                        dd_id="splash-feetset", section_key="feetset",
@@ -741,29 +693,9 @@ def script_card(script_number, script_row: dict, rows: list, *, editable: bool) 
                  style={"marginTop": "6px"}),
         velo_summary_slot,
         *([_script_copy_paste_row(script_number)] if editable else []),
-    # Fixed width (2026-09-14, part of the flex-wrap fix above): without it
-    # the card shrinks to fit its content, and in a shrink-to-fit box a
-    # `width: 100%` child (the Goal/Measurable inputs in edit mode) has
-    # nothing real to resolve 100% against -- a fixed width here gives both
-    # the inputs a real anchor and the flex-wrap row a predictable per-card
-    # size to count columns by. `boxSizing: border-box` makes that width the
-    # card's FULL rendered width (padding included) instead of content plus
-    # 20px of padding on top of it. ONE fixed width for every Type (2026-09-24,
-    # Brad, screenshot: "some [cards] wider and longer than others... is it
-    # possible to have all of the outline boxes be the same size?") -- a
-    # per-Type width (220px for Pitch Design's narrower 4-column table,
-    # 300px for Velo/Execution's Result column, 2026-09-23) looked fine card
-    # by card but ragged side by side in the grid. 280px for all (down from
-    # a first pass at 300px, live-measured in browser same day: the center
-    # grid column is only ~580px wide at a common viewport, so 300px cards
-    # -- needing 614px for just 2 side by side -- never actually shared a
-    # row; each wrapped onto its own line and, centered alone, sat inside a
-    # huge symmetric margin, exactly the "ton of white space" Brad kept
-    # circling in screenshots. 280px fits 2 across in that same 580px
-    # (2*280+14=574).
-    ], style={"backgroundColor": "rgba(255,255,255,0.85)", "borderRadius": "8px",
-              "padding": "10px", "marginBottom": "12px", "width": "280px",
-              "boxSizing": "border-box"})
+    ], className="paw-script-card",
+        style={"backgroundColor": "rgba(255,255,255,0.85)", "borderRadius": "8px",
+               "padding": "10px", "marginBottom": "12px", "boxSizing": "border-box"})
     # ALWAYS rendered (never conditionally omitted) so its Save-form Inputs
     # stay valid targets for `callbacks._script_states()` regardless of
     # which scripts are currently picked in "splash-script-select" --
@@ -913,41 +845,10 @@ def scripts_section(pen_records: list, deleted_pen_records: list, scripts_record
                     value=_scripts_with_data(scripts_records, script_rows),
                     placeholder="Select a script to view or edit...",
                     style={"fontFamily": "Teko, sans-serif", "marginBottom": "8px"}),
-        # `width: "fit-content"` (2026-09-24 round 3, Brad: "still some"
-        # white space to the right even after flex-start): flex-start only
-        # moved the dead margin off a LONE card, it didn't shrink the row's
-        # own box, which still stretched to its full available width (up
-        # to the `maxWidth` cap below) regardless of how few cards that
-        # left trailing background after. fit-content hugs the row to
-        # whatever width its wrapped lines actually use.
-        html.Div(cards, style={"display": "flex", "flexWrap": "wrap",
-                              "justifyContent": "flex-start", "alignItems": "flex-start",
-                              "gap": "14px", "width": "fit-content", "maxWidth": "100%"}),
-    # `maxWidth` (2026-09-24, Brad, first screenshot with the dead area
-    # boxed in): this whole card is a CSS Grid item (`gridArea: "center"`,
-    # see `serve_layout`'s `center_block`), which stretches to the FULL
-    # center column's width by default. Harmless safety cap for a very wide
-    # monitor where that column would otherwise be wider than any
-    # reasonable number of cards needs -- NOT the fix for the main "white
-    # space" bug (that was the 300px card width not actually fitting 2 per
-    # row in the column's real ~580px measured width, see the card-width
-    # comment above), which is why capping this alone didn't visibly help
-    # last round.
-    ], style={"marginTop": "16px", "maxWidth": "880px"})
-    # `maxWidth` on the WHOLE card, not just select_block above (2026-09-24
-    # round 3, Brad: "still some" white space even after the cards row
-    # itself started hugging its content) -- the card is still a CSS Grid
-    # item stretching to the full center column, and the gradient
-    # background (`_CARD`) painted that full width regardless of how
-    # tightly the cards row now fits. 880px (not 950 -- live-measured this
-    # round: on a viewport where the center column happened to render only
-    # ~780px wide, a 950 cap wasn't the binding constraint either and
-    # visibly changed nothing) fits 3 cards across (3*280+2*14=868) with a
-    # little room, which is the actual target -- tight enough to matter on
-    # a wide monitor, wide enough not to force an awkward 2-per-row wrap.
-    # graph_block's Plotly charts are responsive (no fixed width in their
-    # own layout), so capping here just shrinks them slightly on a wide
-    # monitor rather than clipping anything.
+        # 2026-12-11 (Brad): the tab is full width now, so up to three cards
+        # per row stretch to fill it instead of three fixed 280px cards.
+        html.Div(cards, className="paw-script-grid"),
+    ], style={"marginTop": "16px"})
     # `select_block` sits OUTSIDE the card, not inside it (2026-09-24 round
     # 4, Brad, very insistently: "please please please just take a chunk
     # out of the box on the right side... I want just a tiny bit of white
@@ -968,44 +869,6 @@ def scripts_section(pen_records: list, deleted_pen_records: list, scripts_record
     ])
 
 
-def sidebar(profile: dict, kpis: dict, plan: dict, *, editable: bool,
-           extra: list | None = None) -> html.Div:
-    photo = profile["photo"] or PHOTO_PLACEHOLDER
-    jersey = f"#{profile['jersey']} · " if profile["jersey"] else ""
-    meta = " · ".join([x for x in (profile["class_year"],
-                                   f"Throws {profile['throws']}" if profile["throws"] else "")
-                       if x])
-
-    def tile(label, value):
-        return html.Div([
-            html.Div(value, style={"fontSize": "22px", "fontWeight": "bold", "color": CRIMSON}),
-            html.Div(label, style={"fontSize": "12px", "color": "#555"}),
-        ], style={"textAlign": "center", "padding": "6px 8px",
-                  "backgroundColor": "rgba(255,255,255,0.8)", "borderRadius": "8px"})
-
-    profile_card = html.Div([
-        html.Img(src=photo, style={"width": "100%", "borderRadius": "8px",
-                                   "border": "4px solid white",
-                                   "background": "rgba(255,255,255,0.6)"}),
-        html.Div(f"{jersey}{profile['name'] or '—'}",
-                 style={"fontSize": "24px", "fontWeight": "bold", "marginTop": "8px"}),
-        html.Div(meta, style={"fontSize": "15px", "color": "#555"}),
-        html.Div([tile("K%", kpis.get("k_pct")), tile("Barrel%", kpis.get("barrel_pct")),
-                  tile("BB%", kpis.get("bb_pct"))],
-                 style={"display": "grid", "gridTemplateColumns": "1fr 1fr 1fr",
-                        "gap": "6px", "marginTop": "10px"}),
-    ], style=_CARD)
-    # High Day/Low Day/Mod Day moved here from the center column (2026-09-26,
-    # Brad diagram + screenshot) -- swapped places with Vision Statement/
-    # Player Training Goals, which moved up to the center column instead
-    # (see `profile_text_row`, used in `render_from_data`'s center_block).
-    workdays = workday_checklists_column(plan, editable=editable)
-    # `extra` (2026-09-14 layout test): Feet Set/Feet Moving/Work Day/
-    # Recovery Protocols, moved here from the center column -- see
-    # `render_from_data` and `[[splash-report-right-wall-layout-test]]`.
-    return html.Div([profile_card, workdays, *(extra or [])])
-
-
 def player_options(*, is_coach: bool, own_trackman_id, season) -> list[dict]:
     """The Bluff-only demo player first (Brad, 2026-10-04: it's what coaches
     open the page to show recruits), then the season's real pitchers."""
@@ -1014,26 +877,100 @@ def player_options(*, is_coach: bool, own_trackman_id, season) -> list[dict]:
     return [{"label": SR.DEMO_PLAYER_NAME, "value": SR.DEMO_PLAYER_ID}] + players
 
 
+def plan_options(player_id) -> list[dict]:
+    """The current season+cycle first, then every older plan this pitcher
+    has, newest first. Value is "season|cycle"."""
+    current = (seasons.current_season(), SR.cycle_for_date(date.today()))
+    saved = SR.list_plans(player_id) if player_id is not None else []
+    keys = [current] + [k for k in saved if k != current]
+    return [{"label": SR.plan_label(*k, current=k == current), "value": "|".join(k)}
+            for k in keys]
+
+
 def filters(player_id, season_label, cycle) -> html.Div:
+    """Player + Plan (2026-12-11, Brad: one Plan dropdown instead of Season and
+    Cycle). The Season/Cycle dropdowns stay in the page, hidden, because the
+    page's callbacks read them; the Plan dropdown sets both."""
     is_coach = bool(getattr(current_user, "is_coach", False))
     own = getattr(current_user, "trackman_id", None)
     players = player_options(is_coach=is_coach, own_trackman_id=own, season=season_label)
+    hidden = {"display": "none"}
     return html.Div([
         html.Div([html.Label("Player", style=_LABEL_STYLE),
                   dcc.Dropdown(id="splash-player", options=players, value=player_id,
                               clearable=False, style={"minWidth": "200px"})]),
-        html.Div([html.Label("Season", style=_LABEL_STYLE),
-                  dcc.Dropdown(id="splash-season",
-                              options=[{"label": s, "value": s}
-                                      for s in seasons.available_seasons()],
-                              value=season_label, clearable=False,
-                              style={"minWidth": "140px"})]),
-        html.Div([html.Label("Cycle", style=_LABEL_STYLE),
-                  dcc.Dropdown(id="splash-cycle",
+        html.Div([html.Label("Plan", style=_LABEL_STYLE),
+                  dcc.Dropdown(id="splash-plan", options=plan_options(player_id),
+                              value=f"{season_label}|{cycle}", clearable=False,
+                              searchable=False, style={"minWidth": "210px"})]),
+        html.Div(dcc.Dropdown(id="splash-season",
+                              options=[{"label": x, "value": x}
+                                       for x in seasons.available_seasons()],
+                              value=season_label, clearable=False), style=hidden),
+        html.Div(dcc.Dropdown(id="splash-cycle",
                               options=[{"label": c, "value": c} for c in SR.CYCLES],
-                              value=cycle, clearable=False, style={"minWidth": "130px"})]),
+                              value=cycle, clearable=False), style=hidden),
     ], style={"display": "flex", "gap": "20px", "justifyContent": "center",
              "alignItems": "flex-end", "flexWrap": "wrap", "padding": "12px 16px"})
+
+
+# Plan text that follows a pitcher from cycle to cycle until a coach changes it.
+CARRIED_TEXT = ("vision_statement", "training_goals", "feet_set", "feet_moving", "work_day")
+
+
+def _blank_scripts(scripts, script_rows) -> bool:
+    fields = ("goal", "measurable", "script_type")
+    return (all(not str(r.get(f) or "").strip() for r in scripts.to_dict("records")
+                for f in fields)
+            and all(not str(r.get("pitch_type") or "").strip()
+                    for df in script_rows.values() for r in df.to_dict("records")))
+
+
+def _carry_forward(pid, season_label, cycle, plan, engine, gas, scripts, script_rows):
+    """Fill each section that is blank this cycle from the newest earlier plan
+    that has it (2026-12-11: 20 of 25 Winter plans had no vision statement
+    though Fall did -- coaches re-typed only some of each plan). Pen results
+    and movement are what was thrown, so they never carry. A Save writes what
+    is shown into this cycle. Returns the labels of the plans used, or None."""
+    start = SR._plan_start(season_label, cycle)
+    earlier = [k for k in SR.list_plans(pid) if start and SR._plan_start(*k) < start]
+    if not earlier:
+        return plan, engine, gas, scripts, script_rows, None
+    used = []
+    plan = dict(plan)
+    old_plans = {}
+    for field in CARRIED_TEXT:
+        if str(plan.get(field) or "").strip():
+            continue
+        for k in earlier:
+            old = old_plans.setdefault(k, SR.read_plan(pid, *k))
+            if str(old.get(field) or "").strip():
+                plan[field] = old[field]
+                used.append(k)
+                break
+    if engine[["base_value", "now_value"]].isna().all().all():
+        for k in earlier:
+            old = SR.read_engine_metrics(pid, *k)
+            if not old[["base_value", "now_value"]].isna().all().all():
+                engine = old
+                used.append(k)
+                break
+    if gas.empty:
+        for k in earlier:
+            old = SR.read_gas_station(pid, *k)
+            if not old.empty:
+                gas = old
+                used.append(k)
+                break
+    if _blank_scripts(scripts, script_rows):
+        for k in earlier:
+            old_s, old_r = SR.read_scripts(pid, *k), SR.read_all_script_rows(pid, *k)
+            if not _blank_scripts(old_s, old_r):
+                scripts, script_rows = old_s, old_r
+                used.append(k)
+                break
+    labels = [SR.plan_label(*k) for k in dict.fromkeys(used)]
+    return plan, engine, gas, scripts, script_rows, (" and ".join(labels) or None)
 
 
 def load_data(player_id, season_label, cycle) -> dict:
@@ -1051,9 +988,12 @@ def load_data(player_id, season_label, cycle) -> dict:
         kpis = pitching_caps.range_summary(pid, s_b, e_b)
     plan = SR.read_plan(pid, season_label, cycle)
     engine = SR.read_engine_metrics(pid, season_label, cycle)
+    engine_history = SR.read_engine_history(pid)
     gas = SR.read_gas_station(pid, season_label, cycle)
     scripts = SR.read_scripts(pid, season_label, cycle)
     script_rows = SR.read_all_script_rows(pid, season_label, cycle)
+    plan, engine, gas, scripts, script_rows, carried_from = _carry_forward(
+        pid, season_label, cycle, plan, engine, gas, scripts, script_rows)
     pen = SR.read_pen_results(pid, season_label, cycle)
     deleted_pen = SR.read_deleted_pen_results(pid, season_label, cycle)
     movement = SR.read_all_movement(pid, season_label, cycle)
@@ -1066,7 +1006,9 @@ def load_data(player_id, season_label, cycle) -> dict:
     videos = {cat: SR.list_videos(cat).to_dict("records") for cat in SR.VIDEO_CATEGORIES}
     return {
         "profile": profile, "kpis": kpis, "plan": plan, "cycle": cycle,
+        "carried_from": carried_from,
         "engine": engine.to_dict("records"),
+        "engine_history": engine_history.to_dict("records"),
         "gas": gas.to_dict("records"),
         "scripts": scripts.to_dict("records"),
         # dict keys round-trip through dcc.Store's JSON as strings either way;
@@ -1087,59 +1029,161 @@ def render_from_data(data: dict, *, editable: bool, is_coach: bool = False) -> h
         return html.Div("Select a pitcher.", style={"padding": "20px"})
     plan = data["plan"]
     videos = data.get("videos", {})
+    # 2026-12-11 (Brad + 12-10 meeting): every section is its own tab, in
+    # TABS order, with the player card above them. All panels stay in the
+    # page and CSS shows the selected one (see shell.py `.paw-tab-panel`),
+    # because Save reads every section's fields at once. Vision and goals
+    # live on the player card so they follow the player to every tab.
+    two_col = {"display": "grid", "gridTemplateColumns": "1fr 1fr", "gap": "10px",
+               "alignItems": "start"}
+    carried = data.get("carried_from")
+    return html.Div([
+        html.Div(f"Parts of this plan are carried over from {carried}"
+                 + (". Edit, then Save, to keep them in this cycle." if is_coach else "."),
+                 className="paw-carried-note") if carried else None,
+        player_hero(data["profile"], data["kpis"], plan, data.get("scripts", []),
+                    data.get("pen", []), editable=editable),
+        tab_panel("scripts", scripts_section(
+            data["pen"], data.get("deleted_pen", []), data["scripts"], data["script_rows"],
+            data.get("movement", {}), editable=editable, is_coach=is_coach)),
+        tab_panel("engine", [
+            html.Div(body_visual.metric_cards(data["engine"], data.get("engine_history", []),
+                                              (data.get("profile") or {}).get("throws")),
+                     style={**_CARD}),
+            # The cards show every number; the grid is only for typing them in.
+            engine_card(data["engine"], editable=editable) if editable else None,
+        ]),
+        tab_panel("gas", html.Div([
+            gas_station_card(data["gas"], videos.get("Gas Station", []), editable=editable),
+            engine_flags_card(data["engine"]),
+        ], className="paw-gas-row")),
+        tab_panel("drills", html.Div(
+            training_boxes_column(plan, editable=editable, is_coach=is_coach,
+                                  drill_options=data.get("drill_options", []), videos=videos,
+                                  manage_videos_open=data.get("manage_videos_open", False)
+                                  ).children,
+            className="paw-chart-grid", style=two_col)),
+    ])
 
-    # 2026-09-14 layout test (Brad: "test this out and I will report back if
-    # we want to keep it or revert the layout back again") -- see
-    # `[[splash-report-right-wall-layout-test]]` memory for the before-state
-    # screenshot and a plain description of this arrangement. Design-only:
-    # every block below is the same component as before, just regrouped
-    # into 3 columns instead of 4 grid areas.
-    #   left ("profile"):  photo/stats, PLUS High Day/Low Day/Mod Day (moved
-    #                       here from the center column 2026-09-26, swapping
-    #                       places with Vision Statement/Player Training
-    #                       Goals -- see `workday_checklists_column`), PLUS
-    #                       Feet Set/Feet Moving/Work Day/Recovery Protocols
-    #                       (moved here from the center column, where the
-    #                       skeleton visuals used to sit).
-    #   center ("center"): Vision Statement + Player Training Goals (moved
-    #                       here from the sidebar 2026-09-26 -- see
-    #                       `profile_text_row`), then Bullpen Scripts
-    #                       underneath (moved here from the right column).
-    #   right ("right"):   skeleton visuals on top as a compact 3-col grid
-    #                       (`body_visual.render(..., compact=True)`), then
-    #                       Building the Engine (unchanged internally) and
-    #                       Gas Station stacked underneath.
-    profile_block = html.Div(
-        sidebar(data["profile"], data["kpis"], plan, editable=editable,
-               extra=[training_boxes_column(
-                   plan, editable=editable, is_coach=is_coach,
-                   drill_options=data.get("drill_options", []), videos=videos,
-                   manage_videos_open=data.get("manage_videos_open", False))]),
-        style={"gridArea": "profile"})
-    center_block = html.Div([
-        profile_text_row(plan, editable=editable),
-        scripts_section(data["pen"], data.get("deleted_pen", []), data["scripts"],
-                       data["script_rows"], data.get("movement", {}),
-                       editable=editable, is_coach=is_coach),
-    ], style={"gridArea": "center", "minWidth": "0"})
-    visuals_block = html.Div(
-        body_visual.render(data["engine"], (data.get("profile") or {}).get("throws"),
-                          compact=True),
-        id="splash-engine-visual-wrap", style={**_CARD})
-    right_block = html.Div([
-        visuals_block,
-        engine_card(data["engine"], editable=editable),
-        gas_station_card(data["gas"], videos.get("Gas Station", []), editable=editable),
-    ], style={"gridArea": "right", "minWidth": "0"})
-    # 3 named areas, one row on desktop; the phone override in shell.py's
-    # `@media (max-width: 720px)` block restacks them profile -> center ->
-    # right.
-    return html.Div([profile_block, center_block, right_block],
-                    className="paw-splash-grid",
-                    style={"display": "grid",
-                          "gridTemplateColumns": "290px 1fr 1fr",
-                          "gridTemplateAreas": '"profile center right"',
-                          "gap": "12px", "alignItems": "start"})
+
+_FLAG_ORDER = {"red": 0, "yellow": 1, "ok": 2, None: 3}
+_FLAG_WORD = {"red": "Needs work", "yellow": "Getting there", "ok": "On target",
+              None: "No target yet"}
+
+
+def engine_flags_card(engine_records: list) -> html.Div:
+    """Beside the Gas Station: the Strength/ROM numbers its exercises are
+    meant to fix, worst first."""
+    rows = sorted((r for r in engine_records or [] if r.get("now_value") is not None),
+                  key=lambda r: (_FLAG_ORDER.get(r.get("flag"), 3),
+                                 SR.ENGINE_METRIC_KEYS.index(r["metric_key"])))
+    if not rows:
+        body = html.Div("No Strength/ROM tests saved yet.",
+                        style={"color": "#888", "fontStyle": "italic"})
+    else:
+        def line(r):
+            unit = "°" if r["metric_key"] in SR.ROM_METRICS else " lb"
+            target = (SR.ENGINE_THRESHOLDS.get(r["metric_key"]) or {}).get("green")
+            color = body_visual._FLAG_COLOR.get(r.get("flag"), body_visual._FLAG_COLOR[None])
+            return html.Div([
+                html.Span(style={"width": "12px", "height": "12px", "borderRadius": "50%",
+                                 "background": color, "flex": "none"}),
+                html.Div([html.Div(SR.ENGINE_METRIC_LABELS[r["metric_key"]],
+                                   style={"fontWeight": "bold"}),
+                          html.Div(_FLAG_WORD.get(r.get("flag")),
+                                   style={"fontSize": "12px", "color": "#666"})],
+                         style={"flex": "1"}),
+                html.Div([html.Div(f"{r['now_value']:g}{unit}", style={"fontWeight": "bold",
+                                                                      "fontSize": "18px"}),
+                          html.Div("" if target is None else f"target {target:g}{unit}",
+                                   style={"fontSize": "12px", "color": "#666"})],
+                         style={"textAlign": "right"}),
+            ], style={"display": "flex", "alignItems": "center", "gap": "10px",
+                      "padding": "7px 0", "borderBottom": "1px solid #eee"})
+        body = html.Div([line(r) for r in rows])
+    return _card("What the Numbers Flag", html.Div([
+        html.Div("From Build the Engine. Point the exercises at the red and yellow ones.",
+                 style={"fontSize": "12px", "color": "#666", "margin": "2px 0 6px"}),
+        body]))
+
+
+def _goal_progress(goal: str, scripts: list, pen: list) -> str:
+    """"Latest 94.4 (Max FB Velo)" for a training goal that a bullpen script
+    is chasing (same goal text), from that script's most recent pen."""
+    latest = {}
+    for p in sorted(pen or [], key=lambda p: str(p.get("pen_date") or "")):
+        if p.get("value") is not None and not pd.isna(p.get("value")):
+            latest[int(p["script_number"])] = p["value"]
+    bits = []
+    for sc in scripts or []:
+        if (sc.get("goal") or "").strip().lower() == goal.strip().lower() \
+                and int(sc["script_number"]) in latest:
+            bits.append(f"{latest[int(sc['script_number'])]:g}"
+                        + (f" {sc['measurable']}" if sc.get("measurable") else ""))
+    return ("Latest: " + " · ".join(bits[:2])) if bits else ""
+
+
+def player_hero(profile: dict, kpis: dict, plan: dict, scripts: list, pen: list, *,
+                editable: bool) -> html.Div:
+    """The player card above every tab (2026-12-11, Brad): who they are, their
+    numbers, their vision statement and training goals."""
+    photo = profile["photo"] or PHOTO_PLACEHOLDER
+    meta = " · ".join(x for x in (profile.get("position"), profile["class_year"],
+                                  f"Throws {profile['throws']}" if profile["throws"] else "")
+                      if x)
+
+    def kpi(label, value):
+        return html.Div([html.B(value or "—"), html.Span(label)], className="paw-hero-kpi")
+
+    if editable:
+        vision = dcc.Textarea(id="splash-vision", value=plan["vision_statement"],
+                              placeholder="One line per thought", style=_TEXTAREA_STYLE)
+        goals = dcc.Textarea(id="splash-goals", value=plan["training_goals"],
+                             placeholder="One goal per line", style=_TEXTAREA_STYLE)
+    else:
+        lines = _lines(plan["vision_statement"])
+        vision = html.Div([html.Div(f"\u201c{ln}\u201d" if len(lines) == 1 else ln,
+                                    className="paw-hero-quote") for ln in lines]) if lines \
+            else html.Div("No vision statement yet.", className="paw-hero-empty")
+        items = []
+        for g in _lines(plan["training_goals"]):
+            sub = _goal_progress(g, scripts, pen)
+            items.append(html.Li([html.Span(g), html.Span(sub, className="paw-hero-goal-sub")
+                                  if sub else None], className="paw-hero-goal"))
+        goals = html.Ul(items) if items else html.Div("No training goals yet.",
+                                                      className="paw-hero-empty")
+    return html.Div([
+        html.Div([
+            html.Div([html.Img(src=photo, alt=""),
+                      html.Span(f"#{profile['jersey']}", className="paw-hero-num")
+                      if profile["jersey"] else None], className="paw-hero-photo"),
+            html.Div([html.Div(profile["name"] or "—", className="paw-hero-name"),
+                      html.Div(meta, className="paw-hero-meta"),
+                      html.Div([kpi("K%", kpis.get("k_pct")),
+                                kpi("Barrel%", kpis.get("barrel_pct")),
+                                kpi("BB%", kpis.get("bb_pct"))], className="paw-hero-kpis")],
+                     className="paw-hero-id"),
+        ], className="paw-hero-left"),
+        html.Div([html.Div("Vision", className="paw-hero-label"), vision],
+                 className="paw-hero-vision"),
+        html.Div([html.Div("Training Goals", className="paw-hero-label"), goals],
+                 className="paw-hero-goals"),
+    ], className="paw-hero")
+
+
+# Athlete Goals moved onto the player card and Workday Checklists into the
+# Day Plan's day types (2026-12-11, Brad).
+TABS: tuple[tuple[str, str], ...] = (
+    ("dayplan", "Day Plan"), ("calendar", "Calendar"), ("scripts", "Bullpen Scripts"),
+    ("engine", "Build the Engine"), ("gas", "Gas Station"), ("drills", "Drills"),
+)
+# Tabs drawn by the Day Plan & Calendar code (splash_report/tabs/program.py);
+# the page's Edit/Save only acts on the others.
+PROGRAM_TABS = ("dayplan", "calendar")
+
+
+def tab_panel(key: str, children) -> html.Div:
+    return html.Div(children, className=f"paw-tab-panel paw-tab-{key}")
 
 
 # Slim page-title banner, "Built on the Bluff" (this page's planned rename
@@ -1184,6 +1228,11 @@ def _page_title_banner() -> html.Div:
     return html.Div(box, style={"padding": "0 20px"})
 
 
+_TAB = {"fontWeight": "bold", "padding": "8px", "fontFamily": "Teko, Arial, sans-serif",
+        "fontSize": "18px", "letterSpacing": "1px", "color": "#161616"}
+_TAB_ON = {**_TAB, "color": "#fff", "backgroundColor": CRIMSON, "borderTop": f"3px solid {CRIMSON}"}
+
+
 def serve_layout() -> html.Div:
     if not current_user.is_authenticated:
         return html.Div("Please log in.")
@@ -1197,12 +1246,15 @@ def serve_layout() -> html.Div:
     default_player = selectors.resolve_pitcher(None, is_coach=is_coach, own_trackman_id=own) \
         or players[0]["value"]
 
-    controls = []
+    # Edit/Save only acts on the Development Plan tab, so it hides with it
+    # (`splash-plan-controls` is always rendered so the tab switch can hide it).
+    plan_controls = []
     if is_coach:
-        controls.append(html.Div(edit_save_buttons("splash-edit", "splash-save",
-                                                    "splash-save-status"),
-                                 id="splash-coach-section"))
-    controls.append(filters(default_player, season, cycle))
+        plan_controls.append(html.Div(edit_save_buttons("splash-edit", "splash-save",
+                                                         "splash-save-status"),
+                                      id="splash-coach-section"))
+    controls = [html.Div(plan_controls, id="splash-plan-controls", style={"display": "none"}),
+                filters(default_player, season, cycle)]
 
     data = load_data(default_player, season, cycle)
     return html.Div([
@@ -1236,9 +1288,19 @@ def serve_layout() -> html.Div:
         _page_title_banner(),
         html.Div(controls, style={"borderBottom": f"2px solid {CRIMSON}",
                                   "backgroundColor": "rgba(255,255,255,0.55)"}),
-        html.Div(id="splash-body",
-                 children=render_from_data(data, editable=False, is_coach=is_coach),
-                 style={"padding": "16px"}),
+        html.Div([
+            dcc.Tabs(id="splash-tab", value=TABS[0][0], children=[
+                dcc.Tab(label=label, value=key, style=_TAB, selected_style=_TAB_ON)
+                for key, label in TABS
+            ], style={"maxWidth": "900px", "margin": "12px auto 0"}),
+            # `className` (paw-show-<tab>) is what shows one panel at a time.
+            html.Div([
+                html.Div(id="splash-body",
+                         children=render_from_data(data, editable=False, is_coach=is_coach)),
+                *program.panels(default_player, is_coach=is_coach),
+            ], id="splash-tabs", className=f"paw-show-{TABS[0][0]}",
+                style={"padding": "16px 0"}),
+        ], className="paw-bluff"),
         video_modal(),
         # Dummy Output target for the Backspace/Delete fix clientside
         # callback (callbacks.py) -- never actually renders anything.

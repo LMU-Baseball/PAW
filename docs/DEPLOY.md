@@ -187,7 +187,11 @@ roster) can register and see the whole team's data — team-transparent view
 applies to every account. Give the team code to the roster and the coach code
 to coaches only, each season; leaving `PAW_TEAM_CODE` unset keeps player
 registration domain-only (today's pre-code-gate behavior) while
-`PAW_COACH_CODE` still works independently of that. Keep
+`PAW_COACH_CODE` still works independently of that. A third code,
+`PAW_RECRUIT_CODE`, signs committed recruits up from any email into a
+Forge-only "recruit" account (their own channel, nothing else; coaches see
+them under Forge > Recruits). While `PAW_TEAM_CODE` is set, players may also
+register with a non-LMU email, since the code is the real gate. Keep
 `coaches@lmu.edu`/`team@lmu.edu` around as a quick fallback for a forgotten
 password or a first-time visitor, not as the account you hand out going
 forward.

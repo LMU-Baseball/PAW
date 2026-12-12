@@ -52,6 +52,7 @@ def index():
         forge_config={
             "me": current_user.id,
             "is_coach": bool(current_user.is_coach),
+            "is_recruit": bool(current_user.is_recruit),
             "csrf": generate_csrf(),
             "uploads_enabled": S.configured(),
             "season": season_label_for(F._now().date().isoformat()),
@@ -77,7 +78,11 @@ def api_player_type():
 
 @forge_bp.route("/api/channels")
 def api_channels():
-    return jsonify({"channels": F.channels_for(current_user)})
+    group = request.args.get("group", "team")
+    out = {"channels": F.channels_for(current_user, group if group in F.GROUPS else "team")}
+    if current_user.is_coach:
+        out["recruit_unread"] = F.recruit_unread(current_user)
+    return jsonify(out)
 
 
 @forge_bp.route("/api/channels/<int:channel_id>/posts")
@@ -274,7 +279,7 @@ def api_start_file(channel_id):
         return _json_error("That file is empty.")
     if size > F.MAX_FILE_BYTES:
         return _json_error("Files can be up to 500 MB.")
-    f = F.create_file(channel.id, current_user, data.get("name", ""), size)
+    f = F.create_file(channel.id, current_user, data.get("name", ""), size, tag=data.get("tag"))
     key = S.file_key(channel.id, f.id, f.name)
     try:
         upload_id, urls = S.start_multipart(key, f.content_type, size)

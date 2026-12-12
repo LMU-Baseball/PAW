@@ -324,7 +324,8 @@ def test_register_creates_coach_account_for_allowlisted_email(app, client, monke
         assert user is not None and user.role == "coach"
 
 
-def test_register_rejects_non_lmu_email(app, client):
+def test_register_rejects_non_lmu_email(app, client, monkeypatch):
+    monkeypatch.delenv("PAW_TEAM_CODE", raising=False)
     resp = _register(client, "Out Sider", "outsider@gmail.com", "a-real-password")
     assert b"Use your LMU email address" in resp.data
     with app.app_context():
@@ -456,7 +457,7 @@ def test_register_requires_first_and_last_name(app, client):
 
 
 def test_register_tells_coaches_to_skip_position(client):
-    assert b"(coaches: leave blank)" in client.get("/register").data
+    assert b"(coaches and recruits: leave blank)" in client.get("/register").data
 
 
 def test_coach_code_signup_ignores_ticked_position(app, client, monkeypatch):
@@ -466,3 +467,78 @@ def test_coach_code_signup_ignores_ticked_position(app, client, monkeypatch):
     with app.app_context():
         u = User.query.filter_by(email="ticked@lmu.edu").one()
         assert (u.role, u.player_type) == ("coach", None)
+
+
+# -- recruits (2026-12-10): PAW_RECRUIT_CODE makes a Forge-only account, any email.
+
+def test_recruit_code_creates_recruit_with_any_email_and_no_position(app, client, monkeypatch):
+    monkeypatch.setenv("PAW_TEAM_CODE", "GoLions26")
+    monkeypatch.setenv("PAW_RECRUIT_CODE", "Future27")
+    resp = _register(client, "High Schooler", "hs.arm@gmail.com", "a-real-password",
+                     team_code=" future27 ", player_type="")
+    assert b"Account created." in resp.data
+    with app.app_context():
+        user = User.query.filter_by(email="hs.arm@gmail.com").one()
+        assert user.role == "recruit" and user.is_recruit and not user.is_coach
+        assert user.player_type is None
+
+
+def test_recruit_code_does_nothing_when_unset(app, client, monkeypatch):
+    monkeypatch.setenv("PAW_TEAM_CODE", "GoLions26")
+    monkeypatch.delenv("PAW_RECRUIT_CODE", raising=False)
+    resp = _register(client, "High Schooler", "hs2@gmail.com", "a-real-password",
+                     team_code="Future27", player_type="")
+    assert b"Incorrect team code." in resp.data
+    with app.app_context():
+        assert User.query.filter_by(email="hs2@gmail.com").first() is None
+
+
+def test_player_may_use_gmail_only_while_a_team_code_is_set(app, client, monkeypatch):
+    monkeypatch.setenv("PAW_TEAM_CODE", "GoLions26")
+    _register(client, "Gmail Kid", "kid@gmail.com", "a-real-password", team_code="GoLions26")
+    monkeypatch.delenv("PAW_TEAM_CODE")
+    resp = _register(app.test_client(), "Other Kid", "other@gmail.com", "a-real-password")
+    assert b"Use your LMU email address" in resp.data
+    with app.app_context():
+        assert User.query.filter_by(email="kid@gmail.com").one().role == "player"
+        assert User.query.filter_by(email="other@gmail.com").first() is None
+
+
+def test_register_rejects_malformed_email(app, client, monkeypatch):
+    monkeypatch.setenv("PAW_RECRUIT_CODE", "Future27")
+    resp = _register(client, "No Domain", "nodomain@", "a-real-password", team_code="Future27",
+                     player_type="")
+    assert b"Enter a valid email address." in resp.data
+
+
+def _recruit_client(app, monkeypatch):
+    with app.app_context():
+        u = User(email="recruit@gmail.com", name="Rec Ruit", role="recruit")
+        u.set_password("pw-recruit")
+        db.session.add(u)
+        db.session.commit()
+    c = app.test_client()
+    _login(c, "recruit@gmail.com", "pw-recruit")
+    return c
+
+
+@pytest.mark.parametrize("path", ["/", "/pitching", "/hitting", "/catching",
+                                  "/dash/pitching/", "/dash/velo_board/", "/accounts"])
+def test_recruit_is_sent_to_the_forge_from_everything_else(app, monkeypatch, path):
+    c = _recruit_client(app, monkeypatch)
+    resp = c.get(path)
+    assert resp.status_code == 302 and resp.headers["Location"].endswith("/forge/")
+
+
+def test_recruit_dash_callbacks_and_reports_are_refused(app, monkeypatch):
+    c = _recruit_client(app, monkeypatch)
+    assert c.post("/dash/pitching/_dash-update-component", json={}).status_code == 403
+    assert c.get("/dash/pitching/_dash-layout").status_code == 403
+
+
+def test_recruit_keeps_forge_and_own_account_pages(app, monkeypatch):
+    c = _recruit_client(app, monkeypatch)
+    assert c.get("/forge/").status_code == 200
+    assert c.get("/account").status_code == 200
+    assert c.get("/change-password").status_code == 200
+    assert c.post("/logout").status_code in (200, 302)
