@@ -827,7 +827,9 @@ def read_engine_history(player_id, today=None) -> pd.DataFrame:
     rd = query_df(
         f"SELECT season_label, cycle, metric_key, reading_date, value FROM {READINGS_TABLE} "
         f"WHERE player_id = :pid AND value IS NOT NULL AND reading_date >= :since",
-        {"pid": pid, "since": READINGS_SINCE})
+        # Player Example's seeded readings start in August; the cutoff only
+        # hides the September junk on real/test players.
+        {"pid": pid, "since": "1900-01-01" if is_demo_player(pid) else READINGS_SINCE})
     points: dict[str, dict[str, float]] = {k: {} for k in ENGINE_METRIC_KEYS}
     readings: dict[tuple, list] = {}
     for _, r in rd.iterrows():

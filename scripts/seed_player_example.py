@@ -12,6 +12,10 @@ Writes go through the same `splash_report` functions the page's own Save
 button uses. Dry run by default. Refuses to overwrite once the demo plan
 exists (coaches may have edited it since) unless `--force` is passed.
 
+2026-12-11: also a Winter plan (the Plan dropdown opens on the current cycle),
+dated engine readings for the trend charts, and a Day Plan & Calendar program.
+The program lives in the app DB, so run this ON the server.
+
 Run: python scripts/seed_player_example.py [--apply] [--force]
 """
 from __future__ import annotations
@@ -170,38 +174,137 @@ MOVEMENT = {
 }
 
 
-def main(apply: bool, force: bool) -> int:
-    pid = SR.DEMO_PLAYER_ID
-    existing = SR.read_scripts(pid, SEASON, CYCLE)
-    if (existing["goal"] != "").any() and not force:
-        print(f"{SR.DEMO_PLAYER_NAME} ({pid}) already has a {SEASON} {CYCLE} plan -- "
-              "not overwriting (coaches may have edited it). Pass --force to reseed.")
-        return 0
+WINTER = "Winter"
+WINTER_PEN_DATES = ("2026-12-02", "2026-12-05", "2026-12-09")
 
-    pen_rows = [{"script_number": n, "pen_date": d, "value": v}
-                for n, sessions in PEN.items() for d, v in sessions]
-    movement_rows = {n: [{"pen_date": d, "pitch_type": t, "hb": hb, "ivb": ivb}
-                         for d, t, hb, ivb in rows] for n, rows in MOVEMENT.items()}
-    print(f"{SR.DEMO_PLAYER_NAME} ({pid}), {SEASON} {CYCLE}: plan, {len(ENGINE)} engine "
-          f"metrics, {len(GAS)} gas station rows, {len(SCRIPTS)} scripts, "
-          f"{len(pen_rows)} pen results, "
-          f"{sum(len(r) for r in movement_rows.values())} movement entries")
-    if not apply:
-        print("Dry run -- nothing written. Re-run with --apply.")
-        return 0
 
+def _winter_pens() -> dict:
+    """Each script's last three fall values, nudged a touch better, thrown
+    in early December (2026-12-11: the Plan dropdown opens on Winter)."""
+    out = {}
+    for n, sessions in PEN.items():
+        last = [v for _, v in sessions[-3:]]
+        step = 0.3 if last[-1] > 80 else 1.0
+        out[n] = [(d, round(v + step * (i + 1), 1))
+                  for i, (d, v) in enumerate(zip(WINTER_PEN_DATES, last))]
+    return out
+
+
+def _winter_movement() -> dict:
+    out = {}
+    for n, rows in MOVEMENT.items():
+        last_day = max(d for d, *_ in rows)
+        latest = [r for r in rows if r[0] == last_day]
+        out[n] = [(d, t, hb, ivb) for d in WINTER_PEN_DATES for _, t, hb, ivb in latest]
+    return out
+
+
+def engine_readings() -> list[tuple]:
+    """(date, cycle, metric_key, value): a retest every two weeks from Aug 27,
+    drifting from Base to Now with some noise, for the Build the Engine
+    trend charts."""
+    import random
+    from datetime import date, timedelta
+    rng = random.Random(7)
+    dates = [date(2026, 8, 27) + timedelta(days=14 * i) for i in range(8)]
+    out = []
+    for k, b, n in ENGINE:
+        for i, d in enumerate(dates):
+            frac = i / (len(dates) - 1)
+            v = n if i == len(dates) - 1 else b + (n - b) * frac + rng.uniform(-1, 1) * (n - b) * 0.15
+            out.append((d, "Fall" if d.month < 12 else WINTER, k, round(v, 1)))
+    return out
+
+
+def _save_cycle(pid, cycle, pens, movement, engine_rows):
     SR.save_all(
-        pid, SEASON, CYCLE,
+        pid, SEASON, cycle,
         plan_fields=PLAN,
-        engine_rows=[{"metric_key": k, "base_value": b, "now_value": n} for k, b, n in ENGINE],
+        engine_rows=engine_rows,
         gas_rows=[dict(r) for r in GAS],
         script_fields={s["script_number"]: {k: v for k, v in s.items() if k != "script_number"}
                        for s in SCRIPTS},
         script_pitch_rows=SCRIPT_ROWS,
-        pen_rows=pen_rows,
-        movement_rows=movement_rows,
+        pen_rows=[{"script_number": n, "pen_date": d, "value": v}
+                  for n, sessions in pens.items() for d, v in sessions],
+        movement_rows={n: [{"pen_date": d, "pitch_type": t, "hb": hb, "ivb": ivb}
+                           for d, t, hb, ivb in rows] for n, rows in movement.items()},
     )
-    print("Seeded.")
+
+
+def seed_program(pid, today, app=None) -> bool:
+    """Day Plan & Calendar: a 10-week program starting 4 weeks back, most
+    past boxes ticked and arm feel mostly 4s and 5s. App DB, so this part
+    must run on the server that serves the app. False if one exists."""
+    import random
+    from datetime import timedelta
+
+    from app import create_app
+    from app.data import pitching_program as P
+    with (app or create_app()).app_context():
+        if P.program_start(pid) is not None:
+            return False
+        rng = random.Random(42)
+        start = P.monday_of(today) - timedelta(weeks=4)
+        P.build_program(pid, start, 10)
+        P.save_day(pid, start + timedelta(weeks=2, days=1), "WB Velo",
+                   [P.SPRINT_PLYO, P.LIFT_A], note="Bump the water bag to 8 lb this week.")
+        P.save_template("Recovery", "recovery",
+                        P.get_template("Recovery")["items"]
+                        + [{"section": "Recovery", "title": "Elbow flexor band work",
+                            "rx": "2 × 15 each arm", "note": "Just for this pitcher"}],
+                        player_id=pid)
+        feel = [5, 4, 4, 5, 3, 4, 5, 4, 2, 4, 5, 5, 4, 3, 4, 5, 4, 4, 5, 4, 4, 5, 3, 4, 5, 4, 4, 5]
+        i = 0
+        for offset in range((today - start).days + 1):
+            day = start + timedelta(days=offset)
+            plan = P.checklist(pid, day)
+            if plan is None or plan["kind"] == "off":
+                continue
+            P.set_arm_feel(pid, day, feel[i % len(feel)])
+            i += 1
+            keys = [k for items in plan["sections"].values() for it in items for k in it["keys"]]
+            share = 1.0 if day < today - timedelta(days=7) and rng.random() < 0.7 else 0.8
+            if day == today:
+                share = 0.35
+            for k in keys:
+                if rng.random() < share:
+                    P.toggle_box(pid, day, k)
+    return True
+
+
+def main(apply: bool, force: bool, app=None) -> int:
+    """Each part is skipped when it's already there (coaches may have edited
+    it), unless --force."""
+    from datetime import date
+    pid = SR.DEMO_PLAYER_ID
+    ENG = [{"metric_key": k, "base_value": b, "now_value": n} for k, b, n in ENGINE]
+    readings = engine_readings()
+    latest = {k: v for d, c, k, v in sorted(readings)}
+    winter_eng = [{"metric_key": k, "base_value": n, "now_value": latest[k]} for k, _, n in ENGINE]
+    have = {c: (SR.read_scripts(pid, SEASON, c)["goal"] != "").any() for c in ("Fall", WINTER)}
+    have_readings = not SR.query_df(
+        f"SELECT 1 FROM {SR.READINGS_TABLE} WHERE player_id = :p LIMIT 1", {"p": pid}).empty
+    todo = [("Fall plan", force or not have["Fall"]),
+            ("Winter plan", force or not have[WINTER]),
+            (f"{len(readings)} dated engine readings", force or not have_readings),
+            ("Day Plan & Calendar program (app DB)", True)]
+    print(f"{SR.DEMO_PLAYER_NAME} ({pid}), {SEASON}:")
+    for what, do in todo:
+        print(f"  {what}: {'seed' if do else 'already there, skip'}")
+    if not apply:
+        print("Dry run -- nothing written. Re-run with --apply.")
+        return 0
+    if todo[0][1]:
+        _save_cycle(pid, "Fall", PEN, MOVEMENT, ENG)
+    if todo[1][1]:
+        _save_cycle(pid, WINTER, _winter_pens(), _winter_movement(), winter_eng)
+    if todo[2][1]:
+        for d, cycle, k, v in readings:
+            SR.record_engine_readings(pid, SEASON, cycle, [{"metric_key": k, "now_value": v}],
+                                      previous={}, on=d)
+    print("  program:", "seeded" if seed_program(pid, date.today(), app) else "already there, skip")
+    print("Seeded. Restart the app (sudo systemctl restart paw) so it re-reads.")
     return 0
 
 
