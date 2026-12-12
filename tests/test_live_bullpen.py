@@ -251,6 +251,7 @@ def test_picking_a_script_fills_pitch_types_but_never_over_typed_work(monkeypatc
         return pd.DataFrame({"pitch_type": ["FB", "Choice", "", "SL", "SI"]})
 
     monkeypatch.setattr(SR, "read_script_rows", fake)
+    monkeypatch.setattr(LB, "script_source", lambda pid, d: ("2026/2027", "Winter"))
     monkeypatch.setattr(callbacks, "_is_coach", lambda: True)
     blank = [{**LB.blank_row(), "pitch_no": i} for i in range(1, 17)]
     rows, prefill = callbacks.fill_from_script(4, PID, DAY, blank, [])
@@ -285,3 +286,25 @@ def test_cue_is_not_saved_and_old_pitch_names_read_as_new(engine):
         conn.execute(text(f"UPDATE {LB.PITCHES_TABLE} SET pitch_type = '2-Seam' "
                           "WHERE pitch_no = 2"))
     assert [p["pitch_type"] for p in LB.read_pen(PID, DAY)["pitches"][1]] == ["Fastball", "Sinker"]
+
+
+def test_scripts_fall_back_to_the_last_cycle_that_has_them(monkeypatch):
+    from app.data import splash_report as SR
+    filled = {("2026/2027", "Fall")}
+
+    def scripts(pid, season, cycle):
+        goal = "FB command" if (season, cycle) in filled else ""
+        return pd.DataFrame([{"script_number": 1, "goal": goal, "measurable": "",
+                              "script_type": ""}])
+
+    monkeypatch.setattr(SR, "read_scripts", scripts)
+    monkeypatch.setattr(SR, "read_all_script_rows",
+                        lambda *a: {1: pd.DataFrame({"pitch_type": [""]})})
+    monkeypatch.setattr(SR, "list_plans", lambda pid: [
+        ("2026/2027", "Winter"), ("2026/2027", "Fall"), ("2025/2026", "Spring")])
+    assert LB.script_source(PID, DAY) == ("2026/2027", "Fall")
+    assert LB.script_options(PID, DAY)[0]["label"] == "Script 1 — FB command"
+    filled.add(("2026/2027", "Winter"))
+    assert LB.script_source(PID, DAY) == ("2026/2027", "Winter")
+    filled.clear()
+    assert LB.script_source(PID, DAY) == ("2026/2027", "Winter")

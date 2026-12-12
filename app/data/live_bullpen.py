@@ -289,14 +289,39 @@ def by_pitch_type(rows: list[dict]) -> list[dict]:
     return out
 
 
+def _has_scripts(pid, season, cycle) -> bool:
+    df = SR.read_scripts(pid, season, cycle)
+    if any(str(v or "").strip() for c in ("goal", "measurable", "script_type") if c in df
+           for v in df[c]):
+        return True
+    return any(str(v or "").strip() for rows in SR.read_all_script_rows(pid, season, cycle).values()
+               for v in rows.get("pitch_type", []))
+
+
+def script_source(player_id, pen_date) -> tuple[str, str]:
+    """(season, cycle) whose Bluff scripts a pen uses: the pen date's own
+    cycle, or -- when that cycle's scripts were never filled in -- the newest
+    earlier plan that has scripts, the same fallback the Built on the Bluff
+    page shows (2026-12-12). Read-only."""
+    d = _iso(pen_date)
+    own = (seasons.season_label_for(d), SR.cycle_for_date(d))
+    pid = int(player_id)
+    if _has_scripts(pid, *own):
+        return own
+    start = SR._plan_start(*own)
+    for key in SR.list_plans(pid):
+        if start and SR._plan_start(*key) < start and _has_scripts(pid, *key):
+            return key
+    return own
+
+
 def script_options(player_id, pen_date, script_type=None) -> list[dict]:
     """Built on the Bluff scripts for the pitcher in the pen's season and
     cycle, as dropdown options. Scripts of another type are left out, but
     scripts with no type set are kept."""
     if player_id in (None, "") or not pen_date:
         return []
-    d = _iso(pen_date)
-    df = SR.read_scripts(int(player_id), seasons.season_label_for(d), SR.cycle_for_date(d))
+    df = SR.read_scripts(int(player_id), *script_source(player_id, pen_date))
     out = []
     for r in df.itertuples():
         if script_type and r.script_type and r.script_type != script_type:
@@ -326,9 +351,8 @@ def script_rows(player_id, pen_date, script_number) -> list[dict]:
     for a row that isn't one pitch type; it is shown, never saved."""
     if player_id in (None, "") or not pen_date or script_number in (None, ""):
         return []
-    d = _iso(pen_date)
-    df = SR.read_script_rows(int(player_id), seasons.season_label_for(d),
-                             SR.cycle_for_date(d), int(script_number))
+    df = SR.read_script_rows(int(player_id), *script_source(player_id, pen_date),
+                             int(script_number))
     out = []
     for raw in df["pitch_type"] if "pitch_type" in df else []:
         pitch, cue = script_pitch(raw)
