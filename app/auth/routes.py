@@ -139,14 +139,11 @@ class AccountForm(FlaskForm):
     submit = SubmitField("Save")
 
 
-class DigestForm(FlaskForm):
+class EmailSettingsForm(FlaskForm):
+    """Forge emails and the weekly summary, saved by one button (2026-12-11, Brad)."""
     digest = BooleanField("Email me new Forge messages at 5 PM and 10 PM")
-    save_digest = SubmitField("Save email setting")
-
-
-class WeeklyForm(FlaskForm):
     weekly = BooleanField('Email me the "All Things PAW" summary on Monday mornings')
-    save_weekly = SubmitField("Save weekly setting")
+    save_emails = SubmitField("Save email settings")
 
 
 class SignOutEverywhereForm(FlaskForm):
@@ -378,36 +375,27 @@ def account():
             flash("Saved.", "info")
             return redirect(url_for("auth.account"))
     from app.data import forge_digest, paw_weekly
-    digest_form = None
-    if forge_digest.gets_digests(user):
-        digest_form = DigestForm(digest=not forge_digest.is_muted(user.id))
-    weekly_form = (WeeklyForm(weekly=not paw_weekly.is_muted(user.id))
-                   if user.can_manage_accounts else None)
-    return render_template("auth/account.html", form=form, digest_form=digest_form,
-                           weekly_form=weekly_form,
+    shows_digest = forge_digest.gets_digests(user)
+    shows_weekly = bool(user.can_manage_accounts)
+    email_form = (EmailSettingsForm(digest=not forge_digest.is_muted(user.id),
+                                    weekly=not paw_weekly.is_muted(user.id))
+                  if shows_digest or shows_weekly else None)
+    return render_template("auth/account.html", form=form, email_form=email_form,
+                           shows_digest=shows_digest, shows_weekly=shows_weekly,
                            signout_form=SignOutEverywhereForm())
 
 
-@auth_bp.route("/account/forge-digest", methods=["POST"])
+@auth_bp.route("/account/email-settings", methods=["POST"])
 @login_required
-def forge_digest_setting():
-    from app.data import forge_digest
-    form = DigestForm()
+def email_settings():
+    from app.data import forge_digest, paw_weekly
+    form = EmailSettingsForm()
     if form.validate_on_submit():
-        forge_digest.set_muted(current_user.id, not form.digest.data)
-        flash("Forge emails turned on." if form.digest.data else "Forge emails turned off.", "info")
-    return redirect(url_for("auth.account"))
-
-
-@auth_bp.route("/account/paw-weekly", methods=["POST"])
-@login_required
-def paw_weekly_setting():
-    from app.data import paw_weekly
-    form = WeeklyForm()
-    if current_user.can_manage_accounts and form.validate_on_submit():
-        paw_weekly.set_muted(current_user.id, not form.weekly.data)
-        flash("Weekly summary turned on." if form.weekly.data else "Weekly summary turned off.",
-              "info")
+        if forge_digest.gets_digests(current_user):
+            forge_digest.set_muted(current_user.id, not form.digest.data)
+        if current_user.can_manage_accounts:
+            paw_weekly.set_muted(current_user.id, not form.weekly.data)
+        flash("Email settings saved.", "info")
     return redirect(url_for("auth.account"))
 
 
