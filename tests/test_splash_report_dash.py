@@ -146,8 +146,12 @@ def test_render_from_data_shows_only_selected_keys_own_checklist_text():
     is what a caching/staleness bug in `render_from_data` would look like."""
     from app.dashboards.splash_report import layout
 
-    data_a = _minimal_render_data("KEY-A-HIGH-DAY", "KEY-A-LOW-DAY")
-    data_b = _minimal_render_data("KEY-B-HIGH-DAY", "KEY-B-LOW-DAY")
+    # The workday lists left the page (2026-12-11); the player card's vision
+    # and goals are the per-key text it still shows.
+    data_a = _minimal_render_data("", "")
+    data_b = _minimal_render_data("", "")
+    data_a["plan"].update(vision_statement="KEY-A-HIGH-DAY", training_goals="KEY-A-LOW-DAY")
+    data_b["plan"].update(vision_statement="KEY-B-HIGH-DAY", training_goals="KEY-B-LOW-DAY")
 
     out_a = str(layout.render_from_data(data_a, editable=False, is_coach=False))
     out_b = str(layout.render_from_data(data_b, editable=False, is_coach=False))
@@ -226,7 +230,9 @@ def test_scripts_section_cards_always_rendered_but_collapsed_by_default():
         s = str(out)
         assert "splash-pen-graph" in s and "splash-pen-compare" in s
         assert "splash-script-select" in s
-        assert "splash-engine-strength-table" in s and "splash-engine-rom-table" in s
+        # The engine grids are only for typing; view mode shows the metric cards.
+        assert ("splash-engine-strength-table" in s) == editable
+        assert ("splash-engine-rom-table" in s) == editable
         for n in range(1, 7):
             assert f"splash-script-wrap-{n}" in s
             assert f"splash-script-rows-{n}" in s  # the pitch table itself, always mounted
@@ -1117,3 +1123,76 @@ def test_load_data_for_demo_player_never_reads_trackman(monkeypatch):
     data = layout.load_data(SR.DEMO_PLAYER_ID, "2026/2027", "Fall")
     assert data["profile"]["name"] == "Player Example"
     assert data["kpis"] == SR.DEMO_KPIS
+
+
+def test_player_card_carries_vision_goals_and_goal_progress():
+    from app.dashboards.splash_report import layout
+    data = _minimal_render_data("", "")
+    data["plan"].update(vision_statement="Own the zone", training_goals="FB 92\nFPS 62%")
+    data["scripts"] = [{"script_number": 1, "goal": "FB 92", "measurable": "Max FB",
+                        "script_type": "Velo", "pitch_design_result": ""}]
+    data["pen"] = [{"id": 1, "script_number": 1, "pen_number": 1, "pen_date": "2026-09-01",
+                    "value": 90.1},
+                   {"id": 2, "script_number": 1, "pen_number": 2, "pen_date": "2026-10-01",
+                    "value": 92.4}]
+    def card(editable):
+        return str(layout.player_hero(data["profile"], data["kpis"], data["plan"],
+                                      data["scripts"], data["pen"], editable=editable))
+    view = card(False)
+    assert "Own the zone" in view and "FPS 62%" in view
+    assert "Latest: 92.4 Max FB" in view
+    edit = card(True)
+    assert "splash-vision" in edit and "splash-goals" in edit
+
+
+def test_engine_tab_has_a_trend_card_per_metric_and_gas_lists_flags_worst_first():
+    from app.dashboards.splash_report import layout
+    data = _minimal_render_data("", "")
+    for r in data["engine"]:
+        r["now_value"] = 1.0
+    data["engine"][0]["flag"] = "ok"
+    data["engine"][1]["flag"] = "red"
+    data["engine_history"] = [{"metric_key": "IR", "date": "2026-09-01", "value": 1.0}]
+    out = str(layout.render_from_data(data, editable=False, is_coach=False))
+    assert out.count("paw-engine-card'") == len(SR.ENGINE_METRIC_KEYS)
+    flags = str(layout.engine_flags_card(data["engine"]))
+    assert flags.index("Needs work") < flags.index("On target")
+
+
+def test_new_cycle_shows_the_last_plan_but_not_its_pen_results():
+    from app.dashboards.splash_report import layout
+    pid, season = -999103, "2099/2100"
+    try:
+        SR.upsert_plan(pid, season, "Fall", {"vision_statement": "Carry me"}, updated_by=1)
+        SR.save_pen_results(pid, season, "Fall",
+                            [{"script_number": 1, "pen_date": "2099-09-01", "value": 90.0}])
+        data = layout.load_data(pid, season, "Winter")
+        assert data["plan"]["vision_statement"] == "Carry me"
+        assert data["carried_from"] == "Fall 2099-00"
+        assert data["pen"] == []
+        out = str(layout.render_from_data(data, editable=False, is_coach=True))
+        assert "paw-carried-note" in out
+        assert layout.load_data(pid, season, "Fall")["carried_from"] is None
+    finally:
+        from sqlalchemy import text
+        from app.db import get_engine
+        with get_engine().begin() as conn:
+            for t in (SR.PLANS_TABLE, SR.PEN_TABLE, SR.READINGS_TABLE):
+                conn.execute(text(f"DELETE FROM {t} WHERE player_id = :p"), {"p": pid})
+
+
+def test_a_blank_section_carries_but_text_saved_this_cycle_wins():
+    from app.dashboards.splash_report import layout
+    pid, season = -999104, "2099/2100"
+    try:
+        SR.upsert_plan(pid, season, "Fall", {"vision_statement": "Fall vision",
+                                             "training_goals": "Fall goals"}, updated_by=1)
+        SR.upsert_plan(pid, season, "Winter", {"training_goals": "Winter goals"}, updated_by=1)
+        plan = layout.load_data(pid, season, "Winter")["plan"]
+        assert plan["vision_statement"] == "Fall vision"
+        assert plan["training_goals"] == "Winter goals"
+    finally:
+        from sqlalchemy import text
+        from app.db import get_engine
+        with get_engine().begin() as conn:
+            conn.execute(text(f"DELETE FROM {SR.PLANS_TABLE} WHERE player_id = :p"), {"p": pid})

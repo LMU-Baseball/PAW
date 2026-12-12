@@ -23,6 +23,7 @@
                         font-size: 32px; line-height: 1; letter-spacing: .03em; }
   .forge-side-head h2 img { width: 34px; height: 34px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); }
   .forge-side-head input { padding: 8px 10px; font-size: 14px; border: none; }
+  .forge-side-head select { width: 100%; margin-bottom: 8px; padding: 7px 8px; font-size: 14px; border: none; }
   .forge-list { overflow-y: auto; flex: 1; padding: 6px 0 12px; }
   .forge-chan { display: flex; align-items: center; justify-content: space-between; gap: 8px;
                 width: 100%; padding: 8px 14px; background: none; border: none; cursor: pointer;
@@ -133,6 +134,9 @@
   .forge-note { font-size: 12px; color: #888; margin-top: 6px; }
 
   .ff { margin-top: 8px; max-width: 560px; }
+  .ff-tag { display: inline-block; margin-bottom: 4px; padding: 1px 8px; border-radius: 10px;
+            background: var(--blue); color: #fff; font-size: 12px; font-weight: 700;
+            letter-spacing: .5px; text-transform: uppercase; }
   .ff-img { display: inline-block; }
   .ff-img img { display: block; max-width: 100%; max-height: 420px; border-radius: var(--radius);
                 border: 1px solid #e2e2e2; background: #f4f4f4; }
@@ -181,7 +185,15 @@
   <aside class="forge-side">
     <div class="forge-side-head">
       <h2><img src="{{ url_for('static', filename='reports/lion-white.png') }}" alt="">The Forge</h2>
+      {% if forge_config.is_coach %}
+      <select id="forge-group" aria-label="Team or recruits">
+        <option value="team">Team</option>
+        <option value="recruits">Recruits</option>
+      </select>
+      {% endif %}
+      {% if not forge_config.is_recruit %}
       <input type="text" id="forge-search" placeholder="Find a pitcher" autocomplete="off">
+      {% endif %}
     </div>
     <div class="forge-claim" id="forge-claim" hidden></div>
     <nav class="forge-list" id="forge-list" aria-label="Channels"></nav>
@@ -190,6 +202,10 @@
     <div class="forge-head">
       <button class="forge-back" id="forge-back" aria-label="Back to channels">←</button>
       <h3 id="forge-title">Pick a pitcher</h3>
+      <select id="forge-show" aria-label="Show">
+        <option value="all">All posts</option>
+        <option value="uplift">Uplift Reports</option>
+      </select>
       <select id="forge-season" aria-label="Season" hidden></select>
     </div>
     <div class="forge-feed" id="forge-feed">

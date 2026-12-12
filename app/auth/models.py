@@ -19,7 +19,9 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from app.extensions import db, login_manager
 
-ROLES = ("player", "coach")
+# "recruit" (2026-12-10 meeting): a committed recruit with a Forge-only login --
+# their own channel and nothing else (no pitch data, boards or reports).
+ROLES = ("player", "coach", "recruit")
 # What a player told us at sign-up; NULL for coaches and accounts made before
 # it was asked. Pitchers ("pitcher"/"both") get a Forge channel.
 PLAYER_TYPES = ("position", "pitcher", "both")
@@ -40,6 +42,13 @@ def is_coach_email(email: str) -> bool:
     explicitly via PAW_SEED_COACH_EMAIL/PAW_SEED_PLAYER_EMAIL."""
     allowlist = {e.strip().lower() for e in os.getenv("PAW_COACH_EMAILS", "").split(",") if e.strip()}
     return email.strip().lower() in allowlist
+
+
+LMU_EMAIL_DOMAINS = {"lmu.edu", "lion.lmu.edu"}
+
+
+def is_lmu_email(email: str) -> bool:
+    return email.rpartition("@")[2].lower() in LMU_EMAIL_DOMAINS
 
 
 def _account_admin_emails() -> set[str]:
@@ -74,6 +83,9 @@ class User(UserMixin, db.Model):
     # "Allow new sign-up": the old account's email was renamed out of the way
     # so the address can register fresh (the old row keeps their history).
     released_at = db.Column(db.DateTime, nullable=True)
+    # NULL for accounts made before this was recorded (2026-12-11); the weekly
+    # PAW summary lists the week's sign-ups from it.
+    created_at = db.Column(db.DateTime, nullable=True, default=lambda: _utcnow())
 
     def get_id(self) -> str:
         return f"{self.id}:{self.session_epoch or 0}"
@@ -131,6 +143,10 @@ class User(UserMixin, db.Model):
     @property
     def is_coach(self) -> bool:
         return self.role == "coach"
+
+    @property
+    def is_recruit(self) -> bool:
+        return self.role == "recruit"
 
     @property
     def can_manage_accounts(self) -> bool:
@@ -208,6 +224,7 @@ _USER_COLUMNS = (
     ("player_type", "VARCHAR(16) NULL", None),
     ("removed_at", "DATETIME NULL", None),
     ("released_at", "DATETIME NULL", None),
+    ("created_at", "DATETIME NULL", None),
 )
 
 

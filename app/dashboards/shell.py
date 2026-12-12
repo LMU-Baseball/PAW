@@ -59,8 +59,7 @@ _INDEX_STRING = """<!DOCTYPE html>
      sidebar (player photo/KPIs) as one left column, filters and the
      tab/visuals area stacked in a right column -- as a grid (not flex) so
      phone can independently reorder title -> filters -> player info ->
-     visuals below, rather than only being able to swap two flex items. See
-     .paw-splash-grid below for the same technique on Built on the Bluff. */
+     visuals below, rather than only being able to swap two flex items. */
   .paw-dash-row {
     display: grid;
     grid-template-areas: "sidebar filters" "sidebar content";
@@ -108,18 +107,105 @@ _INDEX_STRING = """<!DOCTYPE html>
     .paw-chart-row > * { min-width: 0 !important; }
     .paw-chart-grid { grid-template-columns: 1fr !important; }
     .paw-chart-grid > * { min-width: 0 !important; }
-    /* Built on the Bluff's 3-area grid (profile/center/right -- see
-       app.dashboards.splash_report.layout.render_from_data, 2026-09-14
-       right-wall layout test): a phone gets an explicit single-column
-       stacking order instead of the desktop's 3-column row, since a coach
-       wants player photo/stats to lead, then the throwing checklists +
-       scripts, then the skeleton visuals + Building the Engine + Gas
-       Station. */
-    .paw-splash-grid {
-      grid-template-columns: 1fr !important;
-      grid-template-areas: "profile" "center" "right" !important;
-    }
-    .paw-splash-grid > * { min-width: 0 !important; }
+  }
+  /* Built on the Bluff's tabs (splash_report/layout.py TABS): every panel
+     stays in the page; the wrapper's paw-show-<tab> class shows one. */
+  .paw-tab-panel { display: none; }
+  .paw-show-dayplan .paw-tab-dayplan,
+  .paw-show-calendar .paw-tab-calendar,
+  .paw-show-scripts .paw-tab-scripts,
+  .paw-show-engine .paw-tab-engine,
+  .paw-show-gas .paw-tab-gas,
+  .paw-show-drills .paw-tab-drills { display: block; }
+  .paw-bluff { max-width: 1480px; margin: 0 auto; padding: 0 16px; }
+  .paw-carried-note { background: #fff7e0; border: 1px solid #e6c766; color: #6b5200;
+                      border-radius: 8px; padding: 8px 14px; margin-bottom: 10px;
+                      font-weight: bold; text-align: center; }
+  .paw-day-col { max-width: 1100px; margin: 0 auto; }
+  .paw-day-glance > div { margin-bottom: 10px; }
+  .paw-gas-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+                 gap: 10px; align-items: start; }
+  .paw-script-grid { display: grid; gap: 14px; align-items: start;
+      grid-template-columns: repeat(auto-fill, minmax(max(280px, calc((100% - 28px) / 3)), 1fr)); }
+  .paw-script-card .dash-spreadsheet-container, .paw-script-card .dash-spreadsheet-inner,
+  .paw-script-card table.cell-table { width: 100% !important; }
+  .paw-gas-row .dash-spreadsheet-container, .paw-gas-row .dash-spreadsheet-inner,
+  .paw-gas-row table.cell-table { width: 100% !important; }
+  /* Build the Engine: one card per metric, four across. */
+  .paw-engine-row-title { font-family: Teko, sans-serif; font-size: 24px; color: #9A0021;
+                          letter-spacing: 1px; margin: 4px 0 6px; text-transform: uppercase; }
+  .paw-engine-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+                     gap: 12px; margin-bottom: 14px; }
+  .paw-engine-card { background: #fff; border: 1px solid #e3e3e3; border-radius: 10px;
+                     padding: 10px 12px 4px; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
+  .paw-engine-card-title { font-weight: bold; color: #9A0021; text-transform: uppercase;
+                           font-size: 14px; margin-bottom: 4px; }
+  .paw-engine-card-top { display: flex; align-items: center; gap: 10px; }
+  .paw-engine-facts { flex: 1; min-width: 0; font-size: 14px; }
+  .paw-engine-fact { display: flex; justify-content: space-between; gap: 6px;
+                     border-bottom: 1px dotted #ddd; padding: 1px 0; }
+  .paw-engine-fact-label { color: #777; }
+  @media (max-width: 1250px) {
+    .paw-engine-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  /* The player card above every Built on the Bluff tab: crimson ID panel
+     with a slanted edge, vision and goals on white beside it. */
+  .paw-hero { display: grid; gap: 14px 26px; align-items: center; position: relative;
+              grid-template-columns: minmax(330px, auto) minmax(0, 1.2fr) minmax(0, 1fr);
+              grid-template-areas: "left vision goals"; border-radius: 12px;
+              padding: 16px 22px; margin: 0 0 14px; overflow: hidden;
+              box-shadow: 0 3px 14px rgba(0,0,0,.16); }
+  .paw-hero-left { grid-area: left; display: flex; align-items: center; gap: 16px; }
+  .paw-hero-vision { grid-area: vision; }
+  .paw-hero-goals { grid-area: goals; }
+  .paw-hero-photo { position: relative; flex: none; }
+  .paw-hero-photo img { width: 112px; height: 112px; object-fit: cover; display: block;
+                        border-radius: 12px; border: 3px solid #fff;
+                        background: rgba(255,255,255,.85); }
+  .paw-hero-num { position: absolute; right: -8px; bottom: -8px; background: #0076A5;
+                  color: #fff; font-family: Teko, sans-serif; font-size: 20px; line-height: 1;
+                  padding: 4px 8px 2px; border-radius: 8px; border: 2px solid #fff; }
+  .paw-hero-name { font-family: Teko, sans-serif; font-size: 40px; font-weight: 700;
+                   line-height: .95; }
+  .paw-hero-meta { font-size: 15px; margin-top: 2px; }
+  .paw-hero-kpis { display: flex; gap: 8px; margin-top: 10px; }
+  .paw-hero-kpi { text-align: center; padding: 3px 12px; border-radius: 8px; }
+  .paw-hero-kpi b { display: block; font-family: Teko, sans-serif; font-size: 24px;
+                    line-height: 1.1; }
+  .paw-hero-kpi span { font-size: 12px; }
+  .paw-hero-label { font-family: Teko, sans-serif; font-size: 16px; letter-spacing: 3px;
+                    text-transform: uppercase; margin-bottom: 4px; }
+  .paw-hero-quote { font-size: 18px; font-weight: 600; line-height: 1.35; }
+  .paw-hero-goals ul { list-style: none; margin: 0; padding: 0; display: flex;
+                       flex-wrap: wrap; gap: 6px; }
+  .paw-hero-goal { padding: 4px 12px; border-radius: 16px; font-weight: bold; font-size: 15px; }
+  .paw-hero-goal-sub { display: block; font-weight: normal; font-size: 12px; opacity: .85; }
+  .paw-hero-empty { font-style: italic; opacity: .75; }
+  .paw-hero textarea { min-height: 96px; }
+  .paw-hero { background: #fff; border-top: 4px solid #0076A5; }
+  .paw-hero-left { background: linear-gradient(135deg, #9A0021, #6e0018);
+      color: #fff; align-self: stretch; margin: -16px 0 -16px -22px; padding: 16px 52px 16px 22px;
+      clip-path: polygon(0 0, 100% 0, calc(100% - 34px) 100%, 0 100%); }
+  .paw-hero-kpi { background: rgba(255,255,255,.14);
+                                  border: 1px solid rgba(255,255,255,.35); }
+  .paw-hero-label { color: #0076A5; }
+  .paw-hero-quote { color: #9A0021; }
+  .paw-hero-goal { background: rgba(154,0,33,.07); color: #9A0021;
+                                   border-left: 4px solid #9A0021; border-radius: 6px; }
+  @media (max-width: 1100px) {
+    .paw-hero { grid-template-columns: 1fr 1fr; grid-template-areas: "left left" "vision goals"; }
+    .paw-hero-left { margin: -16px -22px 0; padding: 16px 22px;
+                                     clip-path: none; }
+  }
+  @media (max-width: 720px) {
+    .paw-bluff { padding: 0 8px; }
+    .paw-gas-row, .paw-engine-grid { grid-template-columns: 1fr; }
+    .paw-hero { grid-template-columns: 1fr; grid-template-areas: "left" "vision" "goals";
+                padding: 14px; }
+    .paw-hero-left { flex-wrap: wrap; }
+    .paw-hero-left { margin: -14px -14px 0; padding: 14px; }
+    .paw-hero-photo img { width: 84px; height: 84px; }
+    .paw-hero-name { font-size: 32px; }
   }
   /* DataTable dropdown-presentation cells (Competitive Cauldron's Team/
      Captain columns, Built on the Bluff's script-type/pitch-design

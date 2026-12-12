@@ -44,6 +44,8 @@ def register_dashboards(server):
     build_live_bullpen_dash(server)
     from app.dashboards.splash_report.index import build_splash_report_dash
     build_splash_report_dash(server)
+    from app.dashboards.inventory.index import build_inventory_dash
+    build_inventory_dash(server)
     _serialize_dash_setup(server)
 
 

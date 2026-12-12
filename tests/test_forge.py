@@ -805,7 +805,7 @@ def test_file_upload_posts_right_away_with_its_note(app, s3):
     fid, post = _send_file(a, chan, "Lift Plan (week 2).pdf", note="this week's lifts")
     assert post["body"] == "this week's lifts" and post["video"] is None
     assert post["file"] == {"id": fid, "status": "ready", "name": "Lift Plan (week 2).pdf",
-                            "size": 10, "kind": "pdf"}
+                            "size": 10, "kind": "pdf", "tag": None}
     assert s3.completed[-1][0] == f"forge/{chan}/files/{fid}/Lift_Plan_week_2_.pdf"
     seen = b.get(f"/forge/api/channels/{chan}/posts").json["posts"]
     assert seen[-1]["file"]["id"] == fid
@@ -869,6 +869,46 @@ def test_file_upload_abort_and_stale_expiry(app, s3):
                    created_at=F._now() - timedelta(hours=F.STALE_UPLOAD_HOURS + 1))
         assert transcode.expire_stale_uploads() == 1
         assert db.session.get(F.ForgeFile, stale).status == "failed"
+
+
+def test_coach_tags_an_uplift_report_and_players_see_the_tag(app, s3):
+    coach, a = Client(app, "coach@lmu.edu"), Client(app, "a@lmu.edu")
+    chan = _chan(app, "a@lmu.edu")
+    start = coach.post(f"/forge/api/channels/{chan}/files",
+                       {"name": "Uplift 12-10.pdf", "size": 10, "tag": "uplift"})
+    fid = start.json["file_id"]
+    coach.post(f"/forge/api/files/{fid}/complete", {"parts": [{"n": 1, "etag": "e1"}]})
+    _send_file(coach, chan, "notes.pdf")
+    files = [p["file"] for p in a.get(f"/forge/api/channels/{chan}/posts").json["posts"]]
+    assert [(f["name"], f["tag"]) for f in files] == [("Uplift 12-10.pdf", "uplift"), ("notes.pdf", None)]
+
+
+def test_players_and_unknown_tags_are_not_saved(app, s3):
+    coach, a = Client(app, "coach@lmu.edu"), Client(app, "a@lmu.edu")
+    chan = _chan(app, "a@lmu.edu")
+    mine = a.post(f"/forge/api/channels/{chan}/files", {"name": "x.pdf", "size": 10, "tag": "uplift"})
+    odd = coach.post(f"/forge/api/channels/{chan}/files", {"name": "y.pdf", "size": 10, "tag": "secret"})
+    with app.app_context():
+        assert db.session.get(F.ForgeFile, mine.json["file_id"]).tag is None
+        assert db.session.get(F.ForgeFile, odd.json["file_id"]).tag is None
+
+
+def test_ensure_columns_adds_file_tag_to_existing_table_with_rows(tmp_path):
+    from sqlalchemy import create_engine, text
+    engine = create_engine("sqlite:///" + str(tmp_path / "legacy.db").replace("\\", "/"))
+    with engine.begin() as conn:
+        conn.execute(text("CREATE TABLE forge_files (id INTEGER PRIMARY KEY, name TEXT)"))
+        conn.execute(text("INSERT INTO forge_files (id, name) VALUES (4, 'old.pdf')"))
+    F.ensure_columns(engine)
+    F.ensure_columns(engine)
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT id, name, tag FROM forge_files")).all() == [(4, "old.pdf", None)]
+    engine.dispose()
+
+
+def test_page_has_uplift_filter(app):
+    page = Client(app, "a@lmu.edu").c.get("/forge/").data
+    assert b'id="forge-show"' in page and b"Uplift Reports" in page
 
 
 def test_page_has_one_upload_button_for_any_file(app):
@@ -960,3 +1000,61 @@ def test_pitching_hub_cards_in_coaches_order(app):
               "Velo Board"]
     positions = [html.index(t) for t in titles]
     assert positions == sorted(positions)
+
+
+# --- recruits (2026-12-10): Forge-only accounts with their own channel ---
+
+def _recruit(app, email="rec@gmail.com", name="Rec Ruit"):
+    with app.app_context():
+        u = User(email=email, name=name, role="recruit")
+        u.set_password("password123")
+        db.session.add(u)
+        db.session.commit()
+    return _chan(app, email)
+
+
+def _names(client, group=None):
+    url = "/forge/api/channels" + (f"?group={group}" if group else "")
+    return [c["name"] for c in client.get(url).json["channels"]]
+
+
+def test_recruit_gets_a_channel_listed_only_under_recruits_for_coaches(app):
+    _recruit(app)
+    coach, a = Client(app, "coach@lmu.edu"), Client(app, "a@lmu.edu")
+    assert "Rec Ruit" not in _names(coach) and "Rec Ruit" not in _names(a)
+    assert _names(coach, "recruits") == ["Rec Ruit"]
+    assert "Rec Ruit" not in _names(a, "recruits") and PITCHER_A in _names(a, "recruits")
+
+
+def test_recruit_sees_and_writes_only_their_own_channel(app):
+    mine = _recruit(app)
+    other = _recruit(app, "rec2@gmail.com", "Two Recruit")
+    rec = Client(app, "rec@gmail.com")
+    assert rec.cfg["is_recruit"] is True and rec.cfg["is_coach"] is False
+    assert _names(rec) == ["Rec Ruit"] and _names(rec, "recruits") == ["Rec Ruit"]
+    _say(rec, mine, "Threw my first pen at school")
+    assert rec.get(f"/forge/api/channels/{_chan(app, 'a@lmu.edu')}/posts").status_code == 404
+    assert rec.get(f"/forge/api/channels/{other}/posts").status_code == 404
+    assert rec.get(f"/forge/api/channels/{_sandbox_id(app)}/posts").status_code == 404
+
+
+def test_players_cannot_open_a_recruit_channel(app):
+    chan = _recruit(app)
+    a = Client(app, "a@lmu.edu")
+    assert a.get(f"/forge/api/channels/{chan}/posts").status_code == 404
+    assert a.post(f"/forge/api/channels/{chan}/posts", {"body": "hi"}).status_code == 404
+
+
+def test_coach_writes_in_a_recruit_channel_and_sees_the_unread_count(app):
+    chan = _recruit(app)
+    coach, rec = Client(app, "coach@lmu.edu"), Client(app, "rec@gmail.com")
+    _say(coach, chan, "Welcome to LMU")
+    _say(rec, chan, "Thanks coach")
+    assert coach.get("/forge/api/channels").json["recruit_unread"] == 1
+    assert "recruit_unread" not in rec.get("/forge/api/channels").json
+
+
+def test_coaches_page_has_the_team_recruits_switch_players_dont(app):
+    coach = Client(app, "coach@lmu.edu").c.get("/forge/").data
+    player = Client(app, "a@lmu.edu").c.get("/forge/").data
+    assert b'id="forge-group"' in coach and b'id="forge-group"' not in player
