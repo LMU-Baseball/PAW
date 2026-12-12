@@ -87,6 +87,6 @@ def server(tmp_path):
 def test_every_paw_dashboard_setup_hook_is_serialized(server):
     setup_hooks = [f for f in server.before_request_funcs[None]
                    if getattr(f, "__name__", "") == "_setup_server"]
-    # Twelve existing dashboards, the framing and caught-stealing boards, and Inventory.
-    assert len(setup_hooks) == 15
+    # Twelve existing dashboards, the framing and caught-stealing boards, Inventory and Live Bullpens.
+    assert len(setup_hooks) == 16
     assert all("_run_once_under" in f.__qualname__ for f in setup_hooks)

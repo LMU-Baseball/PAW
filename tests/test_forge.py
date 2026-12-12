@@ -995,8 +995,9 @@ def test_ensure_columns_adds_reacted_at_to_existing_table_with_rows(tmp_path):
 
 def test_pitching_hub_cards_in_coaches_order(app):
     html = Client(app, "a@lmu.edu").get("/pitching").data.decode()
-    titles = ["Built on the Bluff", "Velo Board", "All Things Process", "Player Dashboard",
-              "Bullpen Dashboard", "Game Log", "Postgame Reports", "Bullpen Reports", "The Forge"]
+    titles = ["Built on the Bluff", "Live Bullpens", "All Things Process", "Player Dashboard",
+              "Bullpen Dashboard", "Game Log", "The Forge", "Postgame Reports", "Bullpen Reports",
+              "Velo Board"]
     positions = [html.index(t) for t in titles]
     assert positions == sorted(positions)
 
