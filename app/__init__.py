@@ -62,6 +62,7 @@ def create_app(config_object=Config) -> Flask:
     from app.data import dev_plans  # noqa: F401  (registers DevPlan for create_all)
     from app.data import practice_plans  # noqa: F401  (registers practice-plan models)
     from app.data import forge  # noqa: F401  (registers Forge models)
+    from app.data import inventory  # noqa: F401  (registers the inventory table)
     from app.data import forge_digest  # noqa: F401  (registers digest tables)
     from app.data import paw_weekly  # noqa: F401  (registers weekly-summary tables)
     from app.data import pitching_program  # noqa: F401  (registers program tables)
