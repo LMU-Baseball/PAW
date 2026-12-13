@@ -287,21 +287,64 @@ _PLAN_COLS = ("vision_statement", "training_goals", "high_day_checklist",
 WORKDAY_CHECKLIST_DEFAULTS: dict[str, str] = {
     "high_day_checklist": "\n".join([
         "Dynamic Warm Up", "Soft Tissue Prep", "Armored Heat Pre",
+        "Crossover Activation", "Feet Set Plyos", "Catch Play (Preferred Distance)",
+        "Feet Moving Plyos (Intent Increase / Optional)", "Pen / Game / Live ABs",
+        "Conditioning (Workload Dependent)", "Crossover Recovery Eccentric",
+        "Gas Station (Top 3 — 1×10)",
+    ]),
+    "low_day_checklist": "\n".join([
+        "Dynamic Warm Up", "Recovery Protocol (Video)", "Crossover Activation",
+        "Optional 15–20 Throws (Football/Baseball)",
+        "Recovery Conditioning (Workload Dependent)",
+    ]),
+    "mod_day_checklist": "\n".join([
+        "Dynamic Warm Up", "Soft Tissue Prep", "Crossover Activation",
+        "Feet Set Plyos", "Catch Play (120 ft Max / RPE 7 Max)",
+        "Feet Moving Plyos / Command / Drill Package (Choose One)",
+        "Conditioning (Workload Dependent)", "Gas Station (All 5 — 1×10)",
+    ]),
+}
+
+# The 2026-09-26 lists that WORKDAY_CHECKLIST_DEFAULTS replaced on 2026-12-13.
+# Saving a plan writes the shown default into the row, so almost every saved
+# plan holds one of these verbatim (some with a coach's extra line added).
+# read_plan swaps them for the current list at read time instead of
+# rewriting rows, so nothing a coach typed is changed in the database.
+RETIRED_WORKDAY_DEFAULTS: dict[str, list[str]] = {
+    "high_day_checklist": [
+        "Dynamic Warm Up", "Soft Tissue Prep", "Armored Heat Pre",
         "Crossover Activation", "Feet Set Plyo's", "Catch Play (Desired Distance)",
         "Feet Moving Plyo's", "Pen, Game, Live AB's", "Sprint Work/Bike",
         "Crossover Recovery Eccentric", "Gas Station",
-    ]),
-    "low_day_checklist": "\n".join([
+    ],
+    "low_day_checklist": [
         "Dynamic Warm Up", "Recovery Protocol (Video)", "Armored Heat Pre",
         "Crossover Activation", "Optional 15-20 Throws (Football/Baseball)",
-    ]),
-    "mod_day_checklist": "\n".join([
+    ],
+    "mod_day_checklist": [
         "Dynamic Warm Up", "Soft Tissue Prep", "Armored Heat Pre",
         "Crossover Activation", "Feet Set Plyo's", "Catch Play (90-110 ft)",
         "Command or Feet Moving Plyo's", "Workday Drill Package",
         "Armored Heat Scap", "Gas Station",
-    ]),
+    ],
 }
+
+
+def current_workday_list(field: str, saved: str) -> str:
+    """`saved` unchanged unless it is the retired standard list for `field`
+    plus only added lines; then the current list, with each added line kept
+    either before the final item (where it sat before the old final item)
+    or at the end."""
+    retired = RETIRED_WORKDAY_DEFAULTS[field]
+    lines = [x.strip() for x in saved.splitlines() if x.strip()]
+    if [x for x in lines if x in retired] != retired:
+        return saved
+    before_last, after_last = [], []
+    for i, x in enumerate(lines):
+        if x not in retired:
+            (after_last if i > lines.index(retired[-1]) else before_last).append(x)
+    new = WORKDAY_CHECKLIST_DEFAULTS[field].split("\n")
+    return "\n".join(new[:-1] + before_last + new[-1:] + after_last)
 
 _ENGINE_DDL = f"""
     CREATE TABLE IF NOT EXISTS {ENGINE_TABLE} (
@@ -699,8 +742,7 @@ def read_plan(player_id, season_label, cycle) -> dict:
         r = df.iloc[0]
         row = {c: ("" if pd.isna(r[c]) else str(r[c])) for c in _PLAN_COLS}
     for c, default in WORKDAY_CHECKLIST_DEFAULTS.items():
-        if not row[c]:
-            row[c] = default
+        row[c] = current_workday_list(c, row[c]) if row[c] else default
     return row
 
 
