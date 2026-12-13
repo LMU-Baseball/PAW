@@ -105,6 +105,31 @@ def test_plan_roundtrip_and_defaults():
         SR.WORKDAY_CHECKLIST_DEFAULTS["high_day_checklist"]
 
 
+def test_retired_workday_lists_show_the_current_lists():
+    retired = SR.RETIRED_WORKDAY_DEFAULTS
+    current = SR.WORKDAY_CHECKLIST_DEFAULTS
+    hold = "Hold Runners/Looks (10 reps)"
+    old_mod = retired["mod_day_checklist"]
+    SR.upsert_plan(TEST_PID, SEASON, CYCLE, {
+        "vision_statement": "", "training_goals": "",
+        "high_day_checklist": "\n".join(retired["high_day_checklist"]),
+        "low_day_checklist": "\n".join(retired["low_day_checklist"] + [hold]),
+        "mod_day_checklist": "\n".join(old_mod[:-2] + [hold] + old_mod[-2:]),
+        "feet_set": "", "feet_moving": "", "work_day": "", "recovery_video_url": "",
+    }, updated_by=1)
+    plan = SR.read_plan(TEST_PID, SEASON, CYCLE)
+    assert plan["high_day_checklist"] == current["high_day_checklist"]
+    assert plan["low_day_checklist"] == current["low_day_checklist"] + "\n" + hold
+    new_mod = current["mod_day_checklist"].split("\n")
+    assert plan["mod_day_checklist"] == "\n".join(new_mod[:-1] + [hold, new_mod[-1]])
+
+
+def test_customized_workday_list_is_left_alone():
+    edited = "\n".join(SR.RETIRED_WORKDAY_DEFAULTS["high_day_checklist"][1:])
+    assert SR.current_workday_list("high_day_checklist", edited) == edited
+    assert SR.current_workday_list("low_day_checklist", "Reset") == "Reset"
+
+
 def test_plan_recovery_url_untouched_when_omitted_by_a_partial_update():
     """save_all's callback path always re-reads the current recovery_video_url
     and passes it straight through (no edit UI exists yet) -- this proves an
