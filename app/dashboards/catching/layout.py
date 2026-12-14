@@ -44,6 +44,7 @@ def sidebar(catcher_id, season=None, start=None, end=None) -> html.Div:
         html.Div(f"{jersey}{prof['name'] or '—'}",
                  style={"fontSize": "26px", "fontWeight": "bold", "marginTop": "8px"}),
         html.Div(meta, style={"fontSize": "16px", "color": "#555"}),
+        html.Div(prof.get("bio", ""), style={"fontSize": "13px", "color": "#777"}),
         html.Div([_tile("GAMES", summ["games"]), _tile("STRIKES", summ["strikes"]),
                   _tile("STRIKES LOST", summ["strikes_lost"]),
                   _tile("STEAL%", summ["cs_pct"]),

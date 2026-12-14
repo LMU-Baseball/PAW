@@ -1,8 +1,12 @@
 """Scrape LMU roster headshots + jersey numbers and map them to Trackman ids.
 
-Writes instance/roster_media.json keyed by batter_tm_id:
+Writes instance/roster_media.json (git-tracked, so a commit deploys it) keyed by
+batter_tm_id, plus "roster:<name>" for roster players with no tracked pitches yet:
     {"806253": {"jersey": "34", "photo_url": "https://.../Zach_Wadas.jpg?width=360...",
-                "name": "Zach Wadas"}, ...}
+                "name": "Zach Wadas", "position": "OF", "height": "6'1\"",
+                "weight": "190 lbs", "bats_throws": "R/R", "class_year": "Sr.",
+                "hometown": "...", "high_school": "..."}, ...}
+Players no longer on the site keep their last entry (alumni keep their photo).
 
 Run:  python scripts/scrape_roster_media.py
 Needs network (lmulions.com) + the analytics DB (for the id mapping). Idempotent.
@@ -46,8 +50,24 @@ def _upscale(src: str, width: int = 360) -> str:
     return f"{src}{sep}width={width}"
 
 
+_FIELDS = {
+    "height": ".sidearm-roster-player-height",
+    "weight": ".sidearm-roster-player-weight",
+    "bats_throws": ".sidearm-roster-player-custom2",
+    "class_year": ".sidearm-roster-player-academic-year.hide-on-large",
+    "hometown": ".sidearm-roster-player-hometown",
+    "high_school": ".sidearm-roster-player-highschool",
+}
+
+
+def _text(card, selector: str) -> str:
+    el = card.select_one(selector)
+    return " ".join(el.get_text(" ", strip=True).split()) if el else ""
+
+
 def scrape_roster(html: str) -> list[dict]:
-    """[{name, jersey, photo_url}] for each roster card."""
+    """[{name, jersey, photo_url, position, height, weight, bats_throws,
+    class_year, hometown, high_school}] for each roster card."""
     soup = BeautifulSoup(html, "html.parser")
     out = []
     for card in soup.select("li.sidearm-roster-player"):
@@ -62,7 +82,9 @@ def scrape_roster(html: str) -> list[dict]:
         # anchor text can carry stray whitespace/jersey; fall back to filename if odd
         if not name or any(ch.isdigit() for ch in name[:2]):
             name = _name_from_img(src)
-        out.append({"name": name, "jersey": jersey, "photo_url": _upscale(src)})
+        info = {k: _text(card, sel) for k, sel in _FIELDS.items()}
+        info["position"] = _text(card, ".sidearm-roster-player-position .text-bold")
+        out.append({"name": name, "jersey": jersey, "photo_url": _upscale(src), **info})
     return out
 
 
@@ -125,13 +147,23 @@ def build_media(players, roster_cards):
     for tm_id, (name, _n) in dominant.items():
         p = match(name)
         if p:
-            media[str(tm_id)] = {"jersey": p["jersey"], "photo_url": p["photo_url"],
-                                 "name": p["name"]}
+            media[str(tm_id)] = dict(p)
             matched_names.add(p["name"])
         else:
             unmatched.append(name)
     unmatched_roster = [p["name"] for p in roster_cards if p["name"] not in matched_names]
+    for p in roster_cards:
+        if p["name"] not in matched_names:
+            media[f"roster:{p['name']}"] = dict(p)
     return media, sorted(set(unmatched)), unmatched_roster
+
+
+def merge_media(old: dict, new: dict) -> dict:
+    """`new`, plus each old Trackman-id entry the new scrape didn't produce
+    (a graduated player keeps his last photo). Old "roster:" entries are
+    dropped: anyone still on the roster is in `new`."""
+    kept = {k: v for k, v in old.items() if k not in new and not k.startswith("roster:")}
+    return {**kept, **new}
 
 
 def main() -> int:
@@ -144,13 +176,19 @@ def main() -> int:
 
     path = media_path()
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            old = json.load(fh)
+    except (FileNotFoundError, ValueError):
+        old = {}
+    media = merge_media(old, media)
     with open(path, "w", encoding="utf-8") as fh:
-        json.dump(media, fh, indent=2)
-    print(f"  wrote {len(media)} matched entries -> {path}")
+        json.dump(media, fh, indent=2, ensure_ascii=False)
+    print(f"  wrote {len(media)} entries -> {path}")
     if unmatched:
         print(f"  UNMATCHED players (no roster photo): {sorted(set(unmatched))}")
     if unmatched_roster:
-        print(f"  roster players not in warehouse players (walk-ons, etc.): "
+        print(f"  roster players with no tracked pitches yet (saved by name): "
               f"{len(unmatched_roster)}")
     return 0
 

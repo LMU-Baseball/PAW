@@ -79,28 +79,62 @@ def load_roster_media(force: bool = False) -> dict:
     return _cache
 
 
-def player_media(batter_tm_id) -> dict:
-    """{'jersey','photo_url'} for a batter_tm_id, blanks if not present."""
-    entry = load_roster_media().get(str(batter_tm_id)) or {}
-    return {"jersey": entry.get("jersey", ""), "photo_url": entry.get("photo_url", "")}
+INFO_KEYS = ("jersey", "photo_url", "position", "height", "weight", "bats_throws",
+             "class_year", "hometown", "high_school")
+
+
+def _entry_by_name(name) -> dict:
+    """The roster entry whose name matches (normalized, then last name + first
+    initial when that is unambiguous), or {}."""
+    if not name:
+        return {}
+    data = load_roster_media()
+    key = _norm_name(name)
+    for entry in data.values():
+        if _norm_name(entry.get("name", "")) == key:
+            return entry
+    f, l = _name_parts(name)
+    if not l:
+        return {}
+    hits = []
+    for entry in data.values():
+        ef, el = _name_parts(entry.get("name", ""))
+        if el == l and ef[:1] == f[:1] and entry not in hits:
+            hits.append(entry)
+    return hits[0] if len(hits) == 1 else {}
+
+
+def player_info(tm_id=None, name: str = "") -> dict:
+    """Everything the roster site lists for a player (INFO_KEYS, "" when
+    unknown): by Trackman id first, else by name -- so a freshman with no
+    tracked pitches yet still gets his headshot."""
+    entry = {}
+    if tm_id is not None:
+        entry = load_roster_media().get(str(tm_id)) or {}
+    if not entry.get("photo_url"):
+        entry = _entry_by_name(name) or entry
+    return {k: str(entry.get(k) or "") for k in INFO_KEYS}
+
+
+def bio_line(info: dict) -> str:
+    """"6'2\" · 180 lbs · B/T R/R · Azusa, Calif. (South Hills HS)"."""
+    home = info.get("hometown", "")
+    if info.get("high_school"):
+        home = f"{home} ({info['high_school']})" if home else info["high_school"]
+    parts = [info.get("height", ""), info.get("weight", ""),
+             f"B/T {info['bats_throws']}" if info.get("bats_throws") else "", home]
+    return " · ".join(p for p in parts if p)
+
+
+def player_media(batter_tm_id, name: str = "") -> dict:
+    """{'jersey','photo_url'} for a batter_tm_id (falling back to `name`),
+    blanks if not present."""
+    info = player_info(batter_tm_id, name)
+    return {"jersey": info["jersey"], "photo_url": info["photo_url"]}
 
 
 def player_media_by_name(name) -> dict:
     """{'jersey','photo_url'} matched to a roster entry by name (norm + last/first
     fallback); blanks if unmatched. For HitTrax names (no trackman id)."""
-    blank = {"jersey": "", "photo_url": ""}
-    if not name:
-        return blank
-    data = load_roster_media()
-    key = _norm_name(name)
-    for entry in data.values():
-        if _norm_name(entry.get("name", "")) == key:
-            return {"jersey": entry.get("jersey", ""), "photo_url": entry.get("photo_url", "")}
-    f, l = _name_parts(name)
-    if l:
-        for entry in data.values():
-            ef, el = _name_parts(entry.get("name", ""))
-            if el == l and ef[:1] == f[:1]:
-                return {"jersey": entry.get("jersey", ""),
-                        "photo_url": entry.get("photo_url", "")}
-    return blank
+    entry = _entry_by_name(name)
+    return {"jersey": entry.get("jersey", ""), "photo_url": entry.get("photo_url", "")}

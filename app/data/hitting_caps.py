@@ -12,7 +12,7 @@ from app.data.hitting import (
     _HITS, _AB_OUTS,   # AB-qualifying PlayResult sets -- mirrored for the xBA numerator filter
 )
 from app.data.hitting import qab_frame, _slash_from_pas, _slash_counts, _fmt_avg
-from app.data.roster_media import player_media
+from app.data.roster_media import bio_line, player_info
 from app.data.cache import cached
 from app.data.pitching import is_barrel
 
@@ -320,13 +320,15 @@ def sidebar_stats(batter_id, season=None, start=None, end=None) -> dict:
 @cached
 def player_profile(batter_id):
     blank = {"name": "", "bats": "", "class_year": "", "position": "",
-             "photo": "", "jersey": ""}
+             "photo": "", "jersey": "", "bio": ""}
     from app.data import lmu_roster
     ph = lmu_roster.placeholder_profile(batter_id)
     if ph is not None:
-        return {"name": f"{ph['first_name']} {ph['last_name']}", "bats": "",
+        name = f"{ph['first_name']} {ph['last_name']}"
+        info = player_info(None, name)
+        return {"name": name, "bats": "",
                 "class_year": ph["class_year"] or "", "position": ph["position"] or "",
-                "photo": "", "jersey": ""}
+                "photo": info["photo_url"], "jersey": info["jersey"], "bio": bio_line(info)}
     df = query_df(
         "SELECT Batter, BatterSide FROM GAMES WHERE BatterId = :b "
         "ORDER BY Date DESC LIMIT 1", {"b": int(batter_id)})
@@ -335,9 +337,10 @@ def player_profile(batter_id):
     name = "" if pd.isna(df.iloc[0]["Batter"]) else str(df.iloc[0]["Batter"])
     bats = "" if pd.isna(df.iloc[0]["BatterSide"]) else str(df.iloc[0]["BatterSide"])
     cy, pos = _roster_lookup(name)
-    media = player_media(int(batter_id))  # scraped headshot + jersey (blanks if none)
-    return {"name": name, "bats": bats, "class_year": cy, "position": pos,
-            "photo": media["photo_url"], "jersey": media["jersey"]}
+    info = player_info(int(batter_id), name)  # scraped headshot, jersey, bio (blanks if none)
+    return {"name": name, "bats": bats, "class_year": cy or info["class_year"],
+            "position": pos or info["position"], "photo": info["photo_url"],
+            "jersey": info["jersey"], "bio": bio_line(info)}
 
 
 @cached

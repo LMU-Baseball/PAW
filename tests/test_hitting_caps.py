@@ -118,7 +118,7 @@ def test_scoreboard_shape():
 
 def test_player_profile_shape():
     prof = hitting_caps.player_profile(WADAS)
-    assert set(prof) == {"name", "bats", "class_year", "position", "photo", "jersey"}
+    assert set(prof) == {"name", "bats", "class_year", "position", "photo", "jersey", "bio"}
     assert prof["name"]                # non-empty for a real batter
     # photo/jersey come from the scraped roster_media.json (may or may not have
     # run); either way they must be strings, not None.
@@ -135,7 +135,7 @@ def test_player_profile_resolves_placeholder_via_lmu_roster(monkeypatch):
           "class_year": "SO", "position": "SS"}]))
     prof = hitting_caps.player_profile(-9105)
     assert prof == {"name": "Test Infielder4", "bats": "", "class_year": "SO",
-                     "position": "SS", "photo": "", "jersey": ""}
+                     "position": "SS", "photo": "", "jersey": "", "bio": ""}
     cache.clear_all()
 
 
