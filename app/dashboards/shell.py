@@ -168,6 +168,7 @@ _INDEX_STRING = """<!DOCTYPE html>
   .paw-hero-name { font-family: Teko, sans-serif; font-size: 40px; font-weight: 700;
                    line-height: .95; }
   .paw-hero-meta { font-size: 15px; margin-top: 2px; }
+  .paw-hero-bio { font-size: 13px; margin-top: 2px; opacity: .8; }
   .paw-hero-kpis { display: flex; gap: 8px; margin-top: 10px; }
   .paw-hero-kpi { text-align: center; padding: 3px 12px; border-radius: 8px; }
   .paw-hero-kpi b { display: block; font-family: Teko, sans-serif; font-size: 24px;

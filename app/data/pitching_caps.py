@@ -413,10 +413,11 @@ def pitcher_profile(pitcher_id) -> dict:
     raw = query_df("SELECT Pitcher FROM GAMES WHERE PitcherId = :p LIMIT 1",
                    {"p": int(pitcher_id)})
     class_year, position = ("", "") if raw.empty else _roster_lookup(str(raw.iloc[0]["Pitcher"]))
-    media = roster_media.player_media(int(pitcher_id))
-    return {"name": name, "class_year": class_year, "position": position,
-            "throws": throws, "jersey": media.get("jersey", ""),
-            "photo": media.get("photo_url", "")}
+    info = roster_media.player_info(int(pitcher_id), name)
+    return {"name": name, "class_year": class_year or info["class_year"],
+            "position": position or info["position"], "throws": throws,
+            "jersey": info["jersey"], "photo": info["photo_url"],
+            "bio": roster_media.bio_line(info)}
 
 
 @cached

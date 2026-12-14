@@ -51,6 +51,7 @@ def sidebar(batter_id, season=None, start=None, end=None) -> html.Div:
         html.Div(f"{jersey}{prof['name'] or '—'}",
                  style={"fontSize": "26px", "fontWeight": "bold", "marginTop": "8px"}),
         html.Div(meta, style={"fontSize": "16px", "color": "#555"}),
+        html.Div(prof.get("bio", ""), style={"fontSize": "13px", "color": "#777"}),
         # 2x3 grid (2-column, matching the other dashboards' sidebars).
         # POP-UP% lives on the HitTrax batting-practice dashboard, not here.
         html.Div([_tile("QAB%", qab_txt), _tile("BA", slash["BA"]),

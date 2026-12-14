@@ -34,26 +34,24 @@ def test_bullpen_report_html_has_new_elements():
     from app.reports import bullpen_report as BR
     pid, date = _session()
     html = BR._build_html(pid, date)
-    # SP5 additions now on the bullpen report: header metrics, freq donut, callout.
-    assert "STRIKE%" in html and "MAX MPH" in html
-    assert 'alt="Pitch Frequency"' in html  # pitch-frequency donut image
-    assert "fb-callout" in html        # fastball callout (GEIS throws a fastball)
+    for token in ("BULLPEN", "PITCH USAGE", "MAX MPH", "STRIKE%", "MOVEMENT PLOT",
+                  "ZONE PERFORMANCE", "PITCHER VIEW", "AVG VB", "AVG HB",
+                  "PITCHES IN SESSION", "LION&#39;S PEN"):
+        assert token in html
+    assert html.count("<svg") >= 3  # usage donut, movement plot, zone
+    assert "built-in method" not in html
 
 
-def test_bullpen_report_layout_is_three_two_col_rows():
-    """Page 1 restructure: stats table + donut, location + velo, movement + release."""
+def test_bullpen_report_cards_follow_usage_order():
     from app.reports import bullpen_report as BR
     pid, date = _session()
     html = BR._build_html(pid, date)
-    assert html.count('class="grid2"') == 3
-    assert "freq-bar" not in html
-    assert 'class="grid3"' not in html
-    stats_idx = html.index("Stats by pitch type")
-    location_idx = html.index('alt="Location"')
-    velo_idx = html.index('alt="Velocity"')
-    movement_idx = html.index('alt="Movement"')
-    release_idx = html.index('alt="Release"')
-    assert stats_idx < location_idx < velo_idx < movement_idx < release_idx
+    usage = html[html.index("PITCH USAGE"):html.index('class="pcards"')]
+    cards = html[html.index('class="pcards"'):html.index("MOVEMENT PLOT")]
+    names = [n for n in ("FASTBALL", "SINKER", "CHANGEUP", "CUTTER", "SLIDER",
+                         "SWEEPER", "CURVEBALL", "SPLITTER") if n in usage]
+    assert names
+    assert sorted(names, key=usage.index) == sorted(names, key=lambda n: cards.upper().index(n))
 
 
 def test_bullpen_cache_key_includes_code_version():

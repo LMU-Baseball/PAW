@@ -15,7 +15,7 @@ def _patch(monkeypatch, tmp_path, version, build_counter):
     monkeypatch.setattr(PP.pitching_caps, "report_data_version", lambda pid: version["v"])
     monkeypatch.setattr(PP, "_build_html", lambda gid, pid: "<html>report</html>")
 
-    def _fake_pdf(html):
+    def _fake_pdf(html, page=None):
         build_counter["n"] += 1
         return b"%PDF-" + str(build_counter["n"]).encode()
 

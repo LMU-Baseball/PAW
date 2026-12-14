@@ -172,6 +172,7 @@ def sidebar(pitcher_id, start=None, end=None, season=None) -> html.Div:
         html.Div(f"{jersey}{prof['name'] or '—'}",
                  style={"fontSize": "26px", "fontWeight": "bold", "marginTop": "8px"}),
         html.Div(meta, style={"fontSize": "16px", "color": "#555"}),
+        html.Div(prof.get("bio", ""), style={"fontSize": "13px", "color": "#777"}),
         html.Div([_tile("APP", summ["appearances"]), _tile("IP", summ["ip"]),
                   _tile("K%", summ["k_pct"]), _tile("BB%", summ["bb_pct"]),
                   _tile("Barrel%", summ["barrel_pct"])],

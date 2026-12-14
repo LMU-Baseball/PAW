@@ -65,7 +65,7 @@ def test_load_roster_media_missing_file_is_empty(tmp_path, monkeypatch):
 def test_player_profile_merges_media(monkeypatch):
     # hitting_caps.player_profile pulls name/bats from GAMES (query_df), class
     # year/position from hitting._roster_lookup, and photo/jersey from
-    # roster_media.player_media, then merges all three into one profile dict.
+    # roster_media.player_info, then merges all three into one profile dict.
     # player_profile binds these three names into the hitting_caps namespace at
     # import time (`from ... import`), so they must be patched there to take
     # effect.
@@ -76,8 +76,9 @@ def test_player_profile_merges_media(monkeypatch):
                             [{"Batter": "Wadas, Zach", "BatterSide": "Left"}]))
     monkeypatch.setattr("app.data.hitting_caps._roster_lookup",
                         lambda n: ("Junior", "OF/1B"))
-    monkeypatch.setattr("app.data.hitting_caps.player_media",
-                        lambda b: {"jersey": "34", "photo_url": "https://x/w.jpg"})
+    monkeypatch.setattr("app.data.hitting_caps.player_info",
+                        lambda b, name="": {**{k: "" for k in rm.INFO_KEYS},
+                                            "jersey": "34", "photo_url": "https://x/w.jpg"})
     prof = hitting_caps.player_profile(806253)
     # all three sources merged into one profile dict
     assert prof["name"] == "Wadas, Zach"
@@ -135,3 +136,44 @@ def test_player_media_by_name(monkeypatch):
     # unmatched -> blanks
     assert roster_media.player_media_by_name("Nobody Here") == {"jersey": "", "photo_url": ""}
     assert roster_media.player_media_by_name("") == {"jersey": "", "photo_url": ""}
+
+
+# ------------------------- player info + name fallback -------------------------
+
+@pytest.fixture
+def info_file(tmp_path, monkeypatch):
+    data = {
+        "806253": {"jersey": "34", "photo_url": "https://x/Zach_Wadas.jpg",
+                   "name": "Zach Wadas", "height": "6'1\"", "weight": "190 lbs",
+                   "bats_throws": "R/R", "hometown": "Austin, Texas",
+                   "high_school": "Westlake HS", "class_year": "Sr.", "position": "OF"},
+        "1000162114": {"jersey": "46", "photo_url": "https://x/Ryan_Bresaw_HS.jpg",
+                       "name": "Ryan Bresaw", "position": "RHP"},
+        "roster:Matt Moreno": {"jersey": "0", "photo_url": "https://x/Matt_Moreno_HS.jpg",
+                               "name": "Matt Moreno"},
+    }
+    path = tmp_path / "roster_media.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    monkeypatch.setattr(rm, "media_path", lambda: str(path))
+    monkeypatch.setattr(rm, "_cache", None)
+    return path
+
+
+def test_player_info_by_id_then_by_name(info_file):
+    assert rm.player_info(806253)["high_school"] == "Westlake HS"
+    # a placeholder / untracked id falls back to the name
+    assert rm.player_info(-12, "Bresaw, Ryan")["jersey"] == "46"
+    # nickname on the site, full name in PAW
+    assert rm.player_info(None, "Matthew Moreno")["photo_url"].endswith("Matt_Moreno_HS.jpg")
+    assert rm.player_info(None, "Nobody Here") == {k: "" for k in rm.INFO_KEYS}
+
+
+def test_player_media_keeps_its_two_keys(info_file):
+    assert rm.player_media(-1, "Ryan Bresaw") == {"jersey": "46",
+                                                  "photo_url": "https://x/Ryan_Bresaw_HS.jpg"}
+
+
+def test_bio_line(info_file):
+    assert rm.bio_line(rm.player_info(806253)) == \
+        "6'1\" · 190 lbs · B/T R/R · Austin, Texas (Westlake HS)"
+    assert rm.bio_line(rm.player_info(None, "Nobody")) == ""

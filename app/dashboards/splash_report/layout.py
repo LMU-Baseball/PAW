@@ -1171,6 +1171,8 @@ def player_hero(profile: dict, kpis: dict, plan: dict, scripts: list, pen: list,
                       if profile["jersey"] else None], className="paw-hero-photo"),
             html.Div([html.Div(profile["name"] or "—", className="paw-hero-name"),
                       html.Div(meta, className="paw-hero-meta"),
+                      html.Div(profile.get("bio", ""), className="paw-hero-bio")
+                      if profile.get("bio") else None,
                       html.Div([kpi("K%", kpis.get("k_pct")),
                                 kpi("Barrel%", kpis.get("barrel_pct")),
                                 kpi("BB%", kpis.get("bb_pct"))], className="paw-hero-kpis")],

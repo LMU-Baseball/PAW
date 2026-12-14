@@ -205,10 +205,10 @@ def catcher_profile(catcher_id) -> dict:
     no catcher_tm_id_for mapping needed, unlike the oracle)."""
     from app.data import roster_media
     name = catcher_name(catcher_id)
-    media = roster_media.player_media(int(catcher_id))
-    return {"name": name, "class_year": "", "position": "C",
-            "throws": "", "jersey": media.get("jersey", ""),
-            "photo": media.get("photo_url", "")}
+    info = roster_media.player_info(int(catcher_id), name)
+    return {"name": name, "class_year": info["class_year"], "position": "C",
+            "throws": "", "jersey": info["jersey"], "photo": info["photo_url"],
+            "bio": roster_media.bio_line(info)}
 
 
 @cached
