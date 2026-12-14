@@ -127,10 +127,10 @@ def test_build_raises_on_empty():
 def test_build_html_renders_onepager_sections():
     from app.reports.pitcher_postgame import _build_html
     html = _build_html(GAME_ID, PITCHER_ID)
-    for token in ("Process Metrics", "Outcome Metrics", "Pitch Usage",
-                  "Movement Summary", "vRHH Zone", "vLHH Zone",
-                  "data:image/png;base64,"):
+    for token in ("GAME", "ON-FIELD PERFORMANCE", "K%", "BB%", "BARREL%", "GOAL",
+                  "PROCESS METRICS", "PITCH USAGE", "OVERALL", "MOVEMENT PLOT",
+                  "PITCH RESULTS", "VS RHH", "VS LHH", "Whiff", "Barrel"):
         assert token in html
-    # both logos embedded as data URIs, no built-in-method leakage
-    assert html.count("data:image/png;base64,") >= 3  # 3 charts (+ logos)
+    assert html.count("<svg") >= 7  # 4 usage donuts, movement, 2 zones
+    assert html.count("data:image/png;base64,") >= 2  # lion + LMU logos
     assert "built-in method" not in html

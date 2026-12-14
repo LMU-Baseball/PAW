@@ -1,0 +1,45 @@
+{% macro header(white, red) %}
+<div class="hdr">
+  <img class="hdr-lion" src="{{ assets.lion }}" alt="">
+  <div class="hdr-rule"></div>
+  <div>
+    <div class="hdr-kicker">LMU BASEBALL <b>·</b> PITCHING DEVELOPMENT</div>
+    <div class="hdr-title">{{ white }} <span>{{ red }}</span></div>
+  </div>
+</div>
+{% endmacro %}
+
+{% macro player_card(p, style="") %}
+<div class="player" style="{{ style }}">
+  {% if p.photo %}
+  <div class="player-photo" style="background-image: url('{{ p.photo }}');"></div>
+  {% else %}
+  <div class="player-empty">
+    <svg viewBox="0 0 48 48" fill="none" stroke="#777" stroke-width="2.4"><circle cx="24" cy="15" r="9"/><path d="M7 44 C9 32 16 27 24 27 C32 27 39 32 41 44"/></svg>
+    <div>PLAYER PHOTO</div>
+  </div>
+  {% endif %}
+  <div class="player-id">
+    <div class="player-first">{{ p.first }}</div>
+    <div class="player-last{{ ' long' if p.last|length > 9 else '' }}">{{ p.last }}</div>
+    <div class="tags">
+      {% if p.hand %}<span class="tag red">{{ p.hand }}</span>{% endif %}
+      <span class="tag">{{ p.date }}</span>
+      {% if p.opponent %}<span class="tag line">VS {{ p.opponent }}</span>{% endif %}
+    </div>
+  </div>
+</div>
+{% endmacro %}
+
+{% macro footer(text) %}
+<div class="ftr">
+  <img class="lion" src="{{ assets.lion }}" alt="">
+  <img class="lmu" src="{{ assets.lmu }}" alt="LMU">
+  <div class="rule"></div>
+  <div class="txt">{{ text }} · BUILT ON THE <b>BLUFF</b></div>
+</div>
+{% endmacro %}
+
+{% macro legend(names, colors) %}
+<div class="legend">{% for n in names %}<span><i class="sw" style="background: {{ colors[n] }}"></i>{{ n }}</span>{% endfor %}</div>
+{% endmacro %}

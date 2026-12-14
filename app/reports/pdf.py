@@ -50,7 +50,7 @@ _MARGIN = {"top": "0.5in", "bottom": "0.5in", "left": "0.5in", "right": "0.5in"}
 # hang the request thread forever). Generous: cold launch + render is a few sec.
 _RENDER_TIMEOUT = 60.0
 
-_JOBS: "queue.Queue[tuple[str, Future] | None]" = queue.Queue()
+_JOBS: "queue.Queue[tuple[str, Future, dict | None] | None]" = queue.Queue()
 _START_LOCK = threading.Lock()
 _render_thread: threading.Thread | None = None
 _SHUTDOWN = object()  # sentinel job: close browser + stop playwright, then exit
@@ -69,7 +69,7 @@ def _render_loop() -> None:
             job = _JOBS.get()
             if job is None or job[0] is _SHUTDOWN:
                 break
-            html, fut = job
+            html, fut, page_opts = job
             if not fut.set_running_or_notify_cancel():
                 continue
             try:
@@ -81,8 +81,8 @@ def _render_loop() -> None:
                 page = browser.new_page()
                 try:
                     page.set_content(html, wait_until="load")
-                    pdf = page.pdf(format="Letter", print_background=True,
-                                   margin=_MARGIN)
+                    pdf = page.pdf(print_background=True,
+                                   **(page_opts or {"format": "Letter", "margin": _MARGIN}))
                 finally:
                     page.close()
                 fut.set_result(pdf)
@@ -136,7 +136,7 @@ def _shutdown() -> None:
     if t is None or not t.is_alive():
         return
     try:
-        _JOBS.put((_SHUTDOWN, Future()))
+        _JOBS.put((_SHUTDOWN, Future(), None))
         t.join(timeout=5.0)
     except Exception:
         pass
@@ -162,13 +162,15 @@ def _with_base(html: str, base_url: str | None) -> str:
     return f"<head>{base_tag}</head>" + html
 
 
-def html_to_pdf(html: str, base_url: str | None = None) -> bytes:
+def html_to_pdf(html: str, base_url: str | None = None, page: dict | None = None) -> bytes:
     """Convert a full HTML document to PDF bytes.
 
     Submits the render to a shared, long-lived Chromium owned by a dedicated
     render thread (see _render_loop) and blocks for the result -- safe to call
     from any thread (Werkzeug hands each request a fresh, unpooled thread).
     `base_url` sets the document base so relative asset URLs resolve.
+    `page` replaces the default Letter size and margins with Playwright
+    page.pdf() options (width/height/margin).
 
     All report assets (fonts, logos, chart PNGs) are inlined as data: URIs, so
     there is no network to wait on -- wait_until="load" is correct and avoids
@@ -176,7 +178,7 @@ def html_to_pdf(html: str, base_url: str | None = None) -> bytes:
     """
     _ensure_render_thread()
     fut: Future = Future()
-    _JOBS.put((_with_base(html, base_url), fut))
+    _JOBS.put((_with_base(html, base_url), fut, page))
     try:
         return fut.result(timeout=_RENDER_TIMEOUT)
     except FuturesTimeout as exc:

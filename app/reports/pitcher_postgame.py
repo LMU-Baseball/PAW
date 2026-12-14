@@ -11,8 +11,10 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from app.data import pitching as P
 from app.data import pitching_caps
 from app.reports.pdf import html_to_pdf
+from app.reports import dark_charts as DC
+from app.reports import dark_report as DR
 from app.reports import plots
-from app.reports.report_goals import apply_goals
+from app.reports.report_goals import LOWER_IS_BETTER, apply_goals
 
 _DIR = Path(__file__).resolve().parent
 _STATIC = _DIR / "static"
@@ -79,53 +81,60 @@ def _build_html(game_id, pitcher_id: int) -> str:
         side = str(df["pitcher_throws"].dropna().iloc[0]) if df["pitcher_throws"].notna().any() else ""
         hand = "LHP" if side.lower().startswith("l") else "RHP"
 
-    charts = {
-        "zone_rhh": plots.zone_chart_uri(df, "Right", "vRHH Zone"),
-        "movement": plots.movement_map_uri(df, "Movement Map"),
-        "zone_lhh": plots.zone_chart_uri(df, "Left", "vLHH Zone"),
-        "pitch_usage_donuts": plots.pitch_usage_donuts_uri(df),
-    }
-
-    usage = P.pitch_usage_table(df)
-    movement = P.movement_summary(df)
     df = df.copy()
-    df["_pt"] = P.pitch_type(df)
-    fastball = P.fastball_callout(df, pt_col="_pt")
-    # (No pitch-frequency bar here — this report already shows the pitch mix via
-    # the Pitch Usage donuts; the freq bar lives on the bullpen report, which has
-    # no donuts.)
-    # Color key for the tables. The charts dropped their legends (they hid data),
-    # so the colored pitch-type names in the tables ARE the legend.
-    pitch_colors = {r["pitch"]: plots.color_for(r["pitch"])
-                    for r in (*usage, *movement)}
+    df["name"] = P.pitch_type(df).map(DC.pitch_name)
+    usage = P.pitch_usage_table(df.assign(tagged_pitch_type=df["name"],
+                                          auto_pitch_type=df["name"]))
+    for r in usage:
+        r["name"] = DC.pitch_name(r["pitch"])
+    usage.sort(key=lambda r: -(r["usage_pct"] or 0))
+    order = {r["name"]: i for i, r in enumerate(usage)}
+    cards = []
+    for r in P.movement_summary(df.assign(tagged_pitch_type=df["name"],
+                                          auto_pitch_type=df["name"])):
+        name = DC.pitch_name(r["pitch"])
+        cards.append({"name": name, "color": DC.pitch_color(name), "velo": r["velo_avg"],
+                      "ivb": r["ivb_avg"], "hb": r["hb_avg"]})
+    cards.sort(key=lambda c: order.get(c["name"], 99))
+    names = [r["name"] for r in usage]
 
-    css = _inline_fonts((_STATIC / "report.css").read_text(encoding="utf-8"))
-    assets = {
-        "lmu_png": _data_uri(_ASSETS_DIR / "lmu.png", "image/png"),
-        "lion_png": _data_uri(_ASSETS_DIR / "lion-white.png", "image/png"),
+    def usage_donut(col, label):
+        return DC.donut([(r["name"], r[col]) for r in usage], size=120, hole=0.5,
+                        big=label, big_size=17)
+
+    contact = plots._contact_classes(df)
+    charts = {
+        "usage": [usage_donut("usage_pct", "Overall"), usage_donut("twok_usage_pct", "2K"),
+                  usage_donut("vrhh", "vRHH"), usage_donut("vlhh", "vLHH")],
+        "movement": DC.movement(df, "name", "induced_vert_break", "horz_break"),
+        "zone_rhh": DC.zone_results(df, "name", "Right", contact),
+        "zone_lhh": DC.zone_results(df, "name", "Left", contact),
     }
+    goals = apply_goals(P.outcome_metrics(df))
+    for g in goals:
+        g["bar"] = DC.goal_bar(g.get("value_pct"), g.get("goal"),
+                               lower_is_better=g["key"] in LOWER_IS_BETTER)
+
+    pitcher = pitching_caps.pitcher_name(pitcher_id)
+    first, last = DR.split_name(pitcher)
+    opponent = context.get("away_team") if context.get("lmu_is_home") else context.get("home_team")
+    if opponent == P.LMU_PITCHER_TEAM:  # intrasquad, or a game loaded without the opponent's code
+        opponent = ""
+    player = {"first": first, "last": last, "hand": hand,
+              "date": DR.long_date(context.get("game_date")), "opponent": opponent or "",
+              "photo": DR.photo_uri(DR.headshot_url(pitcher_id, pitcher))}
 
     return _env.get_template("pitcher_onepager.html").render(
-        pitcher=pitching_caps.pitcher_name(pitcher_id),
-        hand=hand,
-        context=context,
-        line=P.header_stat_line(df),
-        process=apply_goals(P.process_metrics(df)),
-        outcome=apply_goals(P.outcome_metrics(df)),
-        usage=usage,
-        movement=movement,
-        pitch_colors=pitch_colors,
-        charts=charts,
-        fastball=fastball,
-        css=css,
-        assets=assets,
-    )
+        player=player, line=P.header_stat_line(df), goals=goals,
+        process=apply_goals(P.process_metrics(df)), usage=usage, cards=cards,
+        names=names, colors={n: DC.pitch_color(n) for n in names}, charts=charts,
+        css=DR.css(), assets=DR.assets())
 
 
 # Bump this whenever the report's layout/content changes so previously cached
 # PDFs (keyed by DATA version) don't keep serving the old design. The data
 # version alone can't detect a code change — see MEMORY §3j.
-_CODE_VERSION = "2026-10-barrel-ev-launch-angle"
+_CODE_VERSION = "2026-12-dark-redesign"
 
 
 def _cache_path(game_id, pitcher_id: int, version: str) -> Path:
@@ -145,7 +154,7 @@ def build_pitcher_postgame(game_id, pitcher_id: int) -> bytes:
     html = _build_html(game_id, pitcher_id)
     # No base_url needed: fonts and the logo are inlined as data: URIs
     # (see _inline_fonts docstring), and chart images already are too.
-    pdf = html_to_pdf(html)
+    pdf = html_to_pdf(html, page=DR.PAGE)
 
     try:  # cache is best-effort; a write failure must not fail the download
         _CACHE_DIR.mkdir(parents=True, exist_ok=True)
