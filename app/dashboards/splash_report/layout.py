@@ -1020,13 +1020,25 @@ def load_data(player_id, season_label, cycle) -> dict:
     }
 
 
-def render_from_data(data: dict, *, editable: bool, is_coach: bool = False) -> html.Div:
+def render_from_data(data: dict, *, editable: bool, is_coach: bool = False,
+                     tab: str | None = None) -> html.Div:
     """Pure render: builds the whole body from an already-loaded `data` dict
     (see `load_data`) -- no DB calls here at all. `is_coach` is passed in
     explicitly (rather than read from `current_user` here) so this stays
-    callable outside a request context, e.g. in tests."""
+    callable outside a request context, e.g. in tests.
+
+    `tab` builds only that tab's panel (the others are left empty). Viewing
+    passes it: drawing every tab's charts on each player switch cost ~2 s of
+    browser time (2026-12-14). Editing passes None, because Save reads every
+    section's fields at once."""
     if not data:
         return html.Div("Select a pitcher.", style={"padding": "20px"})
+
+    def tab_panel(key, build):
+        if tab is not None and key != tab:
+            return html.Div(className=f"paw-tab-panel paw-tab-{key}")
+        return html.Div(build(), className=f"paw-tab-panel paw-tab-{key}")
+
     plan = data["plan"]
     videos = data.get("videos", {})
     # 2026-12-11 (Brad + 12-10 meeting): every section is its own tab, in
@@ -1043,21 +1055,21 @@ def render_from_data(data: dict, *, editable: bool, is_coach: bool = False) -> h
                  className="paw-carried-note") if carried else None,
         player_hero(data["profile"], data["kpis"], plan, data.get("scripts", []),
                     data.get("pen", []), editable=editable),
-        tab_panel("scripts", scripts_section(
+        tab_panel("scripts", lambda: scripts_section(
             data["pen"], data.get("deleted_pen", []), data["scripts"], data["script_rows"],
             data.get("movement", {}), editable=editable, is_coach=is_coach)),
-        tab_panel("engine", [
+        tab_panel("engine", lambda: [
             html.Div(body_visual.metric_cards(data["engine"], data.get("engine_history", []),
                                               (data.get("profile") or {}).get("throws")),
                      style={**_CARD}),
             # The cards show every number; the grid is only for typing them in.
             engine_card(data["engine"], editable=editable) if editable else None,
         ]),
-        tab_panel("gas", html.Div([
+        tab_panel("gas", lambda: html.Div([
             gas_station_card(data["gas"], videos.get("Gas Station", []), editable=editable),
             engine_flags_card(data["engine"]),
         ], className="paw-gas-row")),
-        tab_panel("drills", html.Div(
+        tab_panel("drills", lambda: html.Div(
             training_boxes_column(plan, editable=editable, is_coach=is_coach,
                                   drill_options=data.get("drill_options", []), videos=videos,
                                   manage_videos_open=data.get("manage_videos_open", False)
@@ -1296,7 +1308,8 @@ def serve_layout() -> html.Div:
             # `className` (paw-show-<tab>) is what shows one panel at a time.
             html.Div([
                 html.Div(id="splash-body",
-                         children=render_from_data(data, editable=False, is_coach=is_coach)),
+                         children=render_from_data(data, editable=False, is_coach=is_coach,
+                                                   tab=TABS[0][0])),
                 *program.panels(default_player, is_coach=is_coach),
             ], id="splash-tabs", className=f"paw-show-{TABS[0][0]}",
                 style={"padding": "16px 0"}),
