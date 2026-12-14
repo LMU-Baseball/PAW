@@ -50,7 +50,7 @@ body { font-family: 'Teko', Arial, sans-serif; color: #fff; -webkit-print-color-
 .player-first { font-size: 30px; font-weight: 700; line-height: .9; text-transform: uppercase; }
 .player-last { font-size: 64px; font-weight: 700; line-height: .82; color: #c8102e;
                text-transform: uppercase; letter-spacing: .5px; }
-.player-last.long { font-size: 50px; }
+.fit-name { white-space: nowrap; overflow: hidden; }
 .tags { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
 .tag { font-size: 13px; font-weight: 600; letter-spacing: 1.5px; padding: 4px 10px 2px;
        border-radius: 14px; background: #2a2a2a; color: #eee; }

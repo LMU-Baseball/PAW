@@ -20,8 +20,8 @@
   </div>
   {% endif %}
   <div class="player-id">
-    <div class="player-first">{{ p.first }}</div>
-    <div class="player-last{{ ' long' if p.last|length > 9 else '' }}">{{ p.last }}</div>
+    <div class="player-first fit-name">{{ p.first }}</div>
+    <div class="player-last fit-name">{{ p.last }}</div>
     <div class="tags">
       {% if p.hand %}<span class="tag red">{{ p.hand }}</span>{% endif %}
       <span class="tag">{{ p.date }}</span>
@@ -29,6 +29,16 @@
     </div>
   </div>
 </div>
+<script>
+  // Shrink a name until it fits the card (a long last name used to run off it).
+  document.querySelectorAll(".fit-name").forEach(function (el) {
+    var size = parseFloat(getComputedStyle(el).fontSize);
+    while (el.scrollWidth > el.clientWidth && size > 14) {
+      size -= 1;
+      el.style.fontSize = size + "px";
+    }
+  });
+</script>
 {% endmacro %}
 
 {% macro footer(text) %}

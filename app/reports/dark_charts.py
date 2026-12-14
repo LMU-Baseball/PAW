@@ -5,8 +5,10 @@ on the report's dark panels without a white box around them.
 """
 from __future__ import annotations
 
+import base64
 import math
 from html import escape
+from pathlib import Path
 
 import pandas as pd
 
@@ -137,31 +139,30 @@ def movement(df: pd.DataFrame, pt_col: str, ivb_col: str, hb_col: str) -> str:
             + "".join(out) + "</svg>")
 
 
-# A batter in his stance facing left (toward the plate when he stands to the
-# pitcher's right, i.e. a right-handed hitter in pitcher view). Units: a
-# 100 x 260 box, feet at the bottom.
-_BATTER = (
-    '<g fill="#3d3d3d" stroke="#555" stroke-width="1.2" stroke-linejoin="round">'
-    '<path d="M44 34 C44 20 54 12 64 12 C75 12 83 21 82 33 L86 36 L80 38 '
-    'C78 48 70 54 62 54 C51 54 44 46 44 34 Z"/>'
-    '<path d="M50 58 C60 52 76 54 82 62 L88 98 C90 112 86 124 80 132 L54 134 '
-    'C48 120 44 104 44 88 C44 74 45 64 50 58 Z"/>'
-    '<path d="M52 64 C44 66 36 70 34 62 C36 52 46 44 58 44 L70 46 C64 54 58 60 52 64 Z"/>'
-    '<path d="M78 64 C86 60 94 52 92 44 L84 40 C80 46 74 52 70 58 Z"/>'
-    '<path d="M54 132 L80 130 C86 150 88 168 84 186 L80 252 L66 254 L68 192 '
-    'C64 178 62 168 60 160 C56 178 50 196 40 214 L32 250 L18 248 L26 208 '
-    'C34 188 44 160 54 132 Z"/>'
-    '<path d="M16 246 L36 248 L36 256 L10 256 Z"/><path d="M62 250 L84 250 L88 258 L62 258 Z"/>'
-    '</g>'
-    '<path d="M74 42 L120 -14" stroke="#4a4a4a" stroke-width="7" stroke-linecap="round"/>'
-)
+_BATTER_PNG = Path(__file__).resolve().parents[1] / "static" / "reports" / "batter.png"
+_BATTER_ASPECT = 90 / 299  # width / height of batter.png
+_batter_uri: str | None = None
+
+
+def _batter_href() -> str:
+    global _batter_uri
+    if _batter_uri is None:
+        _batter_uri = "data:image/png;base64," + base64.b64encode(
+            _BATTER_PNG.read_bytes()).decode("ascii")
+    return _batter_uri
+
+
+def _batter_width(height: float) -> float:
+    return height * _BATTER_ASPECT
 
 
 def _batter(x: float, y_feet: float, height: float, *, faces_left: bool) -> str:
-    s = height / 260
-    flip = f"translate({x + (0 if faces_left else 100 * s):.1f},{y_feet - height:.1f}) " \
-           f"scale({s if faces_left else -s:.3f},{s:.3f})"
-    return f'<g transform="{flip}" opacity="0.95">{_BATTER}</g>'
+    """batter.png (a hitter facing left) with its left edge at x and feet on
+    y_feet; mirrored when he should face right."""
+    w = _batter_width(height)
+    flip = "" if faces_left else f' transform="translate({2 * x + w:.1f},0) scale(-1,1)"'
+    return (f'<image href="{_batter_href()}" x="{x:.1f}" y="{y_feet - height:.1f}" '
+            f'width="{w:.1f}" height="{height:.1f}"{flip}/>')
 
 
 _ZONE_W, _ZONE_B, _ZONE_T = 1.66, 1.5, 3.5
@@ -210,8 +211,9 @@ def zone_both(df: pd.DataFrame, pt_col: str) -> str:
     """Bullpen zone: every pitch, both hitters drawn, pitcher view."""
     w, h, ft = 520, 330, 62
     cx, ground = w / 2, h - 14
-    out = [_batter(cx - 252, ground, 286, faces_left=False),
-           _batter(cx + 252 - 286 * 100 / 260, ground, 286, faces_left=True),
+    bh = 290
+    out = [_batter(cx - 150 - _batter_width(bh), ground, bh, faces_left=False),
+           _batter(cx + 150, ground, bh, faces_left=True),
            f'<text x="{cx - 82}" y="22" text-anchor="middle" class="svg-label">LHH</text>',
            f'<text x="{cx + 82}" y="22" text-anchor="middle" class="svg-label">RHH</text>',
            _zone_frame(cx, ground, ft)]
@@ -229,8 +231,9 @@ def zone_results(df: pd.DataFrame, pt_col: str, side: str, contact) -> str:
     w, h, ft = 300, 250, 52
     righty = side == "Right"
     cx, ground = (124 if righty else 176), h - 10
-    bx = cx + 70 if righty else cx - 70 - 228 * 100 / 260
-    out = [_batter(bx, ground, 228, faces_left=righty), _zone_frame(cx, ground, ft)]
+    bh = 228
+    bx = cx + 64 if righty else cx - 64 - _batter_width(bh)
+    out = [_batter(bx, ground, bh, faces_left=righty), _zone_frame(cx, ground, ft)]
     d = df[(df["batter_side"] == side) & contact.notna()]
     for i, r in d.iterrows():
         xy = _pitch_xy(r, cx, ground, ft, 2.1 * ft, 8)

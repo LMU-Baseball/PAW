@@ -53,3 +53,23 @@ def test_split_name_and_date():
 def test_missing_photo_is_blank_not_an_error():
     assert DR.photo_uri("") == ""
     assert DR.photo_uri("http://127.0.0.1:9/nope.jpg") == ""
+
+
+def test_batters_use_the_silhouette_and_mirror_for_lefties():
+    df = pd.DataFrame({"name": ["Fastball"], "plate_loc_side": [0.0], "plate_loc_height": [2.5],
+                       "batter_side": ["Left"]})
+    contact = pd.Series(["Whiff"])
+    rhh = DC.zone_results(df, "name", "Right", contact)
+    lhh = DC.zone_results(df, "name", "Left", contact)
+    assert "<image" in rhh and "scale(-1,1)" not in rhh
+    assert "scale(-1,1)" in lhh
+    assert DC.zone_both(df, "name").count("<image") == 2
+
+
+def test_long_names_get_the_fit_script():
+    from app.reports import pitcher_postgame as PG  # noqa: F401  (template env)
+    from app.reports.bullpen_report import _env
+    html = _env.get_template("_dark.html").module.player_card(
+        {"first": "Caleb", "last": "Sweeney-Longername", "hand": "LHP", "date": "X",
+         "photo": "", "opponent": ""})
+    assert "fit-name" in html and "scrollWidth" in html
