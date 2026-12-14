@@ -50,11 +50,15 @@ def test_serve_layout_shows_edit_save_for_coach(server):
     assert "Please log in" not in s
     assert "splash-edit" in s and "splash-save" in s
     assert "splash-player" in s and "splash-season" in s and "splash-cycle" in s
-    # Manage Video Library: same deal -- coach-only, always rendered,
-    # independent of the Edit/Save toggle. (Drill add/remove is inline
-    # under each dropdown instead, and dropdowns only render in edit mode
-    # -- see test_drill_catalog_controls_are_inline_and_coach_only below.)
-    assert "splash-manage-videos-toggle" in s
+    # Manage Video Library: coach-only, independent of the Edit/Save toggle,
+    # on the Drills tab -- which (like every tab but the open one) is only
+    # built once it's opened. (Drill add/remove is inline under each
+    # dropdown instead, and dropdowns only render in edit mode -- see
+    # test_drill_catalog_controls_are_inline_and_coach_only below.)
+    assert "splash-manage-videos-toggle" not in s
+    store = next(c for c in out.children if getattr(c, "id", None) == "splash-data")
+    drills = str(layout.render_from_data(store.data, editable=False, is_coach=True, tab="drills"))
+    assert "splash-manage-videos-toggle" in drills
     assert "splash-video-modal" in s  # the shared popup renders for everyone
 
 
@@ -1196,3 +1200,17 @@ def test_a_blank_section_carries_but_text_saved_this_cycle_wins():
         from app.db import get_engine
         with get_engine().begin() as conn:
             conn.execute(text(f"DELETE FROM {SR.PLANS_TABLE} WHERE player_id = :p"), {"p": pid})
+
+
+def test_view_mode_builds_only_the_open_tab():
+    """Player switches redraw only the open tab (2026-12-14: drawing every
+    tab's charts cost ~2 s per switch); editing still builds them all."""
+    from app.dashboards.splash_report import layout
+    data = _minimal_render_data("High", "Low")
+    day = str(layout.render_from_data(data, editable=False, tab="dayplan"))
+    engine = str(layout.render_from_data(data, editable=False, tab="engine"))
+    every = str(layout.render_from_data(data, editable=True, is_coach=True))
+    assert "Graph(" not in day
+    assert "Graph(" in engine
+    assert len(day) < len(engine) < len(every)
+    assert all(f"paw-tab-{k}" in day for k, _ in layout.TABS if k not in layout.PROGRAM_TABS)

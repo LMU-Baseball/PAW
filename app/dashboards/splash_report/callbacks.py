@@ -104,15 +104,22 @@ def register_callbacks(dash_app) -> None:
     def _load_data(player_id, season, cycle):
         return layout.load_data(player_id, season, cycle)
 
-    # splash-data OR splash-editing change -> pure re-render, no DB access.
+    # splash-data, splash-editing or tab change -> pure re-render, no DB access.
+    # Viewing builds only the open tab; editing builds them all (Save reads
+    # every section), so a tab change while editing must not redraw and wipe
+    # what the coach has typed.
     @dash_app.callback(
         Output("splash-body", "children"),
         Input("splash-data", "data"), Input("splash-editing", "data"),
+        Input("splash-tab", "value"),
     )
-    def _render(data, editing):
+    def _render(data, editing, tab):
         is_coach = _is_coach()
-        return layout.render_from_data(data, editable=bool(editing) and is_coach,
-                                       is_coach=is_coach)
+        editable = bool(editing) and is_coach
+        if editable and ctx.triggered_id == "splash-tab":
+            return no_update
+        return layout.render_from_data(data, editable=editable, is_coach=is_coach,
+                                       tab=None if editable else tab)
 
     @dash_app.callback(
         Output("splash-editing", "data", allow_duplicate=True),
