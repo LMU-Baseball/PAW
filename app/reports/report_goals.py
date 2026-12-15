@@ -12,9 +12,9 @@ GOALS: dict[str, float] = {
     "ea_pct": 70.0,
     "pre2k_pct": 48.0,
     "twok_kill_pct": 55.0,
-    "k_pct": 27.0,
-    "bb_pct": 6.0,
-    "barrel_pct": 7.0,
+    "k_pct": 25.0,
+    "bb_pct": 10.0,
+    "barrel_pct": 10.0,
 }
 
 # Metrics where a LOWER value is better (met goal when value <= goal).
