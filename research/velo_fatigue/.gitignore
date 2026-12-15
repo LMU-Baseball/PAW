@@ -1,0 +1,2 @@
+# Raw pitch extracts stay local -- never commit warehouse data.
+data/
