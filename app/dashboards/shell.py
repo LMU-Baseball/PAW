@@ -7,8 +7,17 @@ source for these values across ALL Dash dashboards (hitting, pitching, ...).
 """
 from __future__ import annotations
 
+import plotly.graph_objects as go
+import plotly.io as pio
 from dash import html
 from flask_login import current_user
+
+# Coaches never zoom, and on a phone a drag meant to scroll the page zoomed the
+# chart instead. Every dashboard imports this module, so the default reaches all
+# charts; hover tooltips still work.
+pio.templates["paw"] = go.layout.Template(layout={
+    "dragmode": False, "xaxis": {"fixedrange": True}, "yaxis": {"fixedrange": True}})
+pio.templates.default = "plotly+paw"
 
 CRIMSON = "#9A0021"
 BANNER = "rgba(154,0,33,0.82)"
@@ -107,6 +116,10 @@ _INDEX_STRING = """<!DOCTYPE html>
     .paw-chart-row > * { min-width: 0 !important; }
     .paw-chart-grid { grid-template-columns: 1fr !important; }
     .paw-chart-grid > * { min-width: 0 !important; }
+    /* Built on the Bluff's six tabs: two rows of three, not a tall stack. */
+    .paw-bluff-tabs { flex-wrap: wrap !important; }
+    .paw-bluff-tabs .tab { flex: 1 0 33% !important; font-size: 15px !important;
+                           padding: 6px 2px !important; }
   }
   /* Built on the Bluff's tabs (splash_report/layout.py TABS): every panel
      stays in the page; the wrapper's paw-show-<tab> class shows one. */

@@ -119,3 +119,13 @@ def test_section_hubs_render_and_link(logged_in_client):
     assert ch.status_code == 200
     assert b"/dash/catching/" in ch.data
     assert b"Coming soon" not in ch.data
+
+
+def test_charts_cannot_be_zoomed_by_default():
+    import plotly.graph_objects as go
+
+    import app.dashboards.shell  # noqa: F401  (sets the default template)
+    fig = go.Figure(go.Scatter(x=[1, 2], y=[3, 4]))
+    layout = fig.layout.template.layout
+    assert layout.dragmode is False
+    assert layout.xaxis.fixedrange is True and layout.yaxis.fixedrange is True

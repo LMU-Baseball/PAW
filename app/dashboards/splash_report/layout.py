@@ -1306,7 +1306,8 @@ def serve_layout() -> html.Div:
             dcc.Tabs(id="splash-tab", value=TABS[0][0], children=[
                 dcc.Tab(label=label, value=key, style=_TAB, selected_style=_TAB_ON)
                 for key, label in TABS
-            ], style={"maxWidth": "900px", "margin": "12px auto 0"}),
+            ], mobile_breakpoint=0, className="paw-bluff-tabs",
+                style={"maxWidth": "900px", "margin": "12px auto 0"}),
             # `className` (paw-show-<tab>) is what shows one panel at a time.
             html.Div([
                 html.Div(id="splash-body",
