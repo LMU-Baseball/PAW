@@ -116,7 +116,7 @@ def serve_layout() -> html.Div:
         dcc.Tab(label="Development Trends", value="trends"),
         dcc.Tab(label="Video", value="video"),
         dcc.Tab(label="Overlay", value="overlay"),
-    ])
+    ], mobile_breakpoint=0, className="paw-tabs-row paw-tabs-2col")
 
     return html.Div([
         dcc.Store(id="bp-selection", data={"pitcher_id": default_pitcher,

@@ -129,3 +129,16 @@ def test_charts_cannot_be_zoomed_by_default():
     layout = fig.layout.template.layout
     assert layout.dragmode is False
     assert layout.xaxis.fixedrange is True and layout.yaxis.fixedrange is True
+
+
+def test_every_dashboard_tab_bar_stays_in_rows_on_phones():
+    from pathlib import Path
+
+    dashboards = Path(__file__).resolve().parents[1] / "app" / "dashboards"
+    layouts = [p for p in dashboards.glob("*/layout.py")
+               if "dcc.Tabs(" in p.read_text(encoding="utf-8")]
+    assert len(layouts) >= 6
+    for p in layouts:
+        src = p.read_text(encoding="utf-8")
+        assert src.count("dcc.Tabs(") == src.count("mobile_breakpoint=0"), p
+        assert "paw-tabs-row" in src, p

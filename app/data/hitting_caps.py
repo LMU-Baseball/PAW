@@ -105,7 +105,7 @@ def games_for_batter(batter_id, start=None, end=None):
         date_clause = " AND Date BETWEEN :start AND :end"; idp["start"]=str(start); idp["end"]=str(end)
     df = query_df(
         f"SELECT DISTINCT GameID AS game_id, Date AS game_date, HomeTeam, AwayTeam, "
-        f"HomeTeamForeignID FROM GAMES WHERE BatterId IN ({ph}){date_clause}", idp)
+        f"HomeTeamForeignID FROM GAMES WHERE BatterId IN ({ph}) AND Date IS NOT NULL{date_clause}", idp)
     if df.empty:
         return pd.DataFrame(columns=["game_id", "game_date", "GameLabel"])
     df["game_id"] = df["game_id"].astype(str)

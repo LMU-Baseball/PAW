@@ -444,7 +444,7 @@ def games_for_pitcher(pitcher_id, start=None, end=None) -> pd.DataFrame:
                HomeTeam AS home_team, AwayTeam AS away_team,
                HomeTeamForeignID AS home_team_id
           FROM GAMES
-         WHERE PitcherId IN ({ph}){date_clause}
+         WHERE PitcherId IN ({ph}) AND Date IS NOT NULL{date_clause}
         """,
         idp,
     )
@@ -509,7 +509,7 @@ def recent_games(limit: int = 25, start=None, end=None) -> pd.DataFrame:
                GameType AS game_type, HomeTeam AS home_team, AwayTeam AS away_team
           FROM GAMES
          WHERE (HomeTeamForeignID = :lmu OR AwayTeamForeignID = :lmu
-            OR PitcherTeam = :team OR BatterTeam = :team){date_clause}
+            OR PitcherTeam = :team OR BatterTeam = :team) AND Date IS NOT NULL{date_clause}
          ORDER BY Date DESC, GameID DESC
          LIMIT :lim
         """,

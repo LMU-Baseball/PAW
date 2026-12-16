@@ -235,7 +235,7 @@ def games_for_catcher(catcher_id, start=None, end=None) -> pd.DataFrame:
                HomeTeam AS home_team, AwayTeam AS away_team,
                HomeTeamForeignID AS home_team_id
           FROM GAMES
-         WHERE CatcherId IN ({ph}){date_clause}
+         WHERE CatcherId IN ({ph}) AND Date IS NOT NULL{date_clause}
         """,
         idp,
     )

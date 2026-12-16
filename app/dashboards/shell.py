@@ -116,10 +116,12 @@ _INDEX_STRING = """<!DOCTYPE html>
     .paw-chart-row > * { min-width: 0 !important; }
     .paw-chart-grid { grid-template-columns: 1fr !important; }
     .paw-chart-grid > * { min-width: 0 !important; }
-    /* Built on the Bluff's six tabs: two rows of three, not a tall stack. */
-    .paw-bluff-tabs { flex-wrap: wrap !important; }
-    .paw-bluff-tabs .tab { flex: 1 0 33% !important; font-size: 15px !important;
-                           padding: 6px 2px !important; }
+    /* Dashboard tabs (dcc.Tabs mobile_breakpoint=0): rows of 2 or 3 instead
+       of dcc's default tall one-per-line stack. */
+    .paw-tabs-row { flex-wrap: wrap !important; }
+    .paw-tabs-row .tab { font-size: 15px !important; padding: 6px 2px !important; }
+    .paw-tabs-3col .tab { flex: 1 0 33% !important; }
+    .paw-tabs-2col .tab { flex: 1 0 50% !important; }
   }
   /* Built on the Bluff's tabs (splash_report/layout.py TABS): every panel
      stays in the page; the wrapper's paw-show-<tab> class shows one. */
