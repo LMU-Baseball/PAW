@@ -15,6 +15,7 @@ from flask_login import current_user
 
 from app.dashboards.shell import BLUE, CRIMSON
 from app.data import pitching_program as P
+from app.data import player_checkin as PC
 from app.data import splash_report as SR
 
 _DAYS = ("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")
@@ -70,7 +71,7 @@ def _pill(template: str, kind: str) -> html.Span:
 # -------------------------------- calendar ---------------------------------
 
 def _cell(iso: str, day: dict | None, prog: tuple[int, int] | None, kind: str | None,
-          *, selected: bool, today: bool) -> html.Button:
+          *, selected: bool, today: bool, thrown: dict | None = None) -> html.Button:
     d = date.fromisoformat(iso)
     color = P.KIND_COLORS.get(kind, "#ddd")
     top = [html.Span(f"{_DAYS[d.weekday()].title()} {d.month}/{d.day}",
@@ -85,6 +86,10 @@ def _cell(iso: str, day: dict | None, prog: tuple[int, int] | None, kind: str | 
                                                      "lineHeight": "1.1", "marginTop": "2px",
                                                      "color": "#161616"}))
         body += [html.Div(w, style={"fontSize": "12px", "color": "#333"}) for w in day["work"]]
+    if thrown:
+        body.append(html.Div("⚾ " + PC.headline(thrown), title="Thrown (Trackman / live pen)",
+                             style={"fontSize": "12px", "fontWeight": "bold", "color": BLUE,
+                                    "marginTop": "3px"}))
     return html.Button(body, id={"type": "prog-cell", "date": iso}, n_clicks=0, style={
         "textAlign": "left", "verticalAlign": "top", "background": "#fff", "cursor": "pointer",
         "border": f"2px solid {CRIMSON if selected else '#e2e2e2'}",
@@ -103,6 +108,7 @@ def calendar_view(player_id, window_start: str, selected: str) -> html.Div:
     last = P.monday_of(shift_month(month, 1) - timedelta(days=1)) + timedelta(days=6)
     days = P.read_days(player_id, first, last)
     prog = P.progress(player_id, first, last)
+    thrown = PC.throwing_days(player_id, first, last)
     kinds = {iso: P.get_template(d["template"], player_id)["kind"] for iso, d in days.items()}
     today = date.today().isoformat()
     head = [html.Div(d, style={"textAlign": "center", "fontWeight": "bold", "color": "#555",
@@ -112,7 +118,7 @@ def calendar_view(player_id, window_start: str, selected: str) -> html.Div:
         day = first + timedelta(days=i)
         iso = day.isoformat()
         cell = _cell(iso, days.get(iso), prog.get(iso), kinds.get(iso),
-                     selected=iso == selected, today=iso == today)
+                     selected=iso == selected, today=iso == today, thrown=thrown.get(iso))
         cells.append(cell if day.month == month.month
                      else html.Div(cell, style={"opacity": "0.45"}))
     title = html.Div(f"{month:%B %Y}", style={"fontFamily": _TEKO, "fontSize": "28px",
@@ -125,7 +131,8 @@ def calendar_view(player_id, window_start: str, selected: str) -> html.Div:
         "display": "inline-block", "width": "12px", "height": "12px", "borderRadius": "3px",
         "background": P.KIND_COLORS[k], "marginRight": "5px", "verticalAlign": "middle"}),
         P.KIND_LABELS[k]], style={"marginRight": "16px"}) for k in P.KINDS]
-        + [html.Span("% = share of boxes ticked", style={"color": BLUE, "fontWeight": "bold"})],
+        + [html.Span("% = share of boxes ticked · ⚾ = pitches thrown · top velo",
+                     style={"color": BLUE, "fontWeight": "bold"})],
         style={"fontSize": "13px", "marginTop": "10px"})
     empty = None
     if not days:
@@ -241,6 +248,9 @@ def day_view(player_id, iso: str, *, is_coach: bool) -> html.Div:
     ], style={"display": "flex", "justifyContent": "space-between", "alignItems": "center",
               "marginBottom": "10px"})
     parts = [header]
+    thrown = PC.throwing_days(player_id, d, d).get(iso)
+    if thrown:
+        parts.append(_thrown_card(thrown))
     if plan is None:
         parts.append(html.Div("Nothing planned for this day.", style={"padding": "6px 0",
                                                                      "fontWeight": "bold"}))
@@ -283,6 +293,33 @@ def day_view(player_id, iso: str, *, is_coach: bool) -> html.Div:
     glance = html.Div([_week_glance(player_id, d), _arm_trend(player_id, d)],
                       className="paw-day-glance")
     return html.Div([parts[0], glance, *parts[1:]])
+
+
+def _thrown_card(thrown: dict[str, dict]) -> html.Div:
+    """What the pitcher actually threw that day, one line per source."""
+    rows = []
+    for source, label in PC.SOURCES:
+        s = thrown.get(source)
+        if not s:
+            continue
+        stats = [html.Strong(f"{s['pitches']} pitches")]
+        if s["top_velo"] is not None:
+            stats.append(html.Span(f" · top {s['top_velo']:.1f}"))
+        if s["fb_avg"] is not None:
+            stats.append(html.Span(f" · FB avg {s['fb_avg']:.1f}"))
+        rows.append(html.Div([
+            html.Div(label, style={"fontWeight": "bold", "color": CRIMSON, "fontSize": "13px"}),
+            html.Div(stats),
+            html.Div(PC.mix_line(s), style={"color": "#555", "fontSize": "13px"}),
+        ], style={"padding": "6px 0", "borderTop": "1px solid #eee"}))
+    return html.Div([
+        html.Div([html.Span("THROWN", style={"fontFamily": _TEKO, "fontSize": "22px"}),
+                  html.Span("from Trackman and live pens", style={"color": "#555",
+                                                                 "fontSize": "13px"})],
+                 style={"display": "flex", "justifyContent": "space-between",
+                        "alignItems": "center"}),
+        *rows,
+    ], style={**_CARD, "borderTop": f"3px solid {BLUE}", "marginBottom": "10px"})
 
 
 _FEEL_COLOR = {1: "#c0193a", 2: "#e0663a", 3: "#d9a400", 4: "#6aa84f", 5: "#3E9B5B"}
