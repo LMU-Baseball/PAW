@@ -876,7 +876,7 @@ def register_callbacks(dash_app) -> None:
     _register_program_callbacks(dash_app)
 
 
-# --------------------- Day Plan and Calendar tabs (program) ---------------------
+# ----------------------------- Week Plan tab (program) -----------------------------
 
 def _triggered_click() -> bool:
     """True only for a real click: a re-rendered button also reports a
@@ -904,58 +904,63 @@ def _register_program_callbacks(dash_app) -> None:
     @dash_app.callback(
         Output("prog-selected", "data"),
         Output("prog-window", "data"),
-        Output("splash-tab", "value", allow_duplicate=True),
+        Output("prog-open", "data"),
         Input("splash-player", "value"),
         Input({"type": "prog-cell", "date": ALL}, "n_clicks"),
-        Input({"type": "prog-week-day", "date": ALL}, "n_clicks"),
         Input("prog-prev-day", "n_clicks"), Input("prog-next-day", "n_clicks"),
+        Input("prog-close-day", "n_clicks"),
         Input("prog-prev-weeks", "n_clicks"), Input("prog-next-weeks", "n_clicks"),
         Input("prog-today", "n_clicks"),
         State("prog-selected", "data"), State("prog-window", "data"),
+        State("prog-open", "data"),
         prevent_initial_call=True,
     )
-    def _on_program_nav(player_id, _cells, _week, _pd, _nd, _pw, _nw, _today, selected,
-                        window):
+    def _on_program_nav(player_id, _cells, _pd, _nd, _close, _pw, _nw, _today, selected,
+                        window, is_open):
         trig = ctx.triggered_id
         today = date.today()
         if trig == "splash-player":
-            return today.isoformat(), program.default_window(player_id), no_update
+            return today.isoformat(), program.default_window(player_id), True
         if not _triggered_click():
             return no_update, no_update, no_update
         sel = date.fromisoformat(selected) if selected else today
         win = program.month_of(date.fromisoformat(window) if window else today)
         if isinstance(trig, dict) and trig.get("type") == "prog-cell":
-            return trig["date"], no_update, "dayplan"
-        if isinstance(trig, dict) and trig.get("type") == "prog-week-day":
-            return trig["date"], no_update, no_update
+            # Tapping the open day again folds its checklist back up.
+            if trig["date"] == selected:
+                return no_update, no_update, not is_open
+            return trig["date"], no_update, True
+        if trig == "prog-close-day":
+            return no_update, no_update, False
         if trig in ("prog-prev-day", "prog-next-day"):
             sel += timedelta(days=-1 if trig == "prog-prev-day" else 1)
-            return sel.isoformat(), program.month_of(sel).isoformat(), no_update
+            return sel.isoformat(), program.month_of(sel).isoformat(), True
         if trig in ("prog-prev-weeks", "prog-next-weeks"):
             win = program.shift_month(win, -1 if trig == "prog-prev-weeks" else 1)
             return no_update, win.isoformat(), no_update
         if trig == "prog-today":
-            return today.isoformat(), program.default_window(player_id), no_update
+            return today.isoformat(), program.default_window(player_id), True
         return no_update, no_update, no_update
 
     @dash_app.callback(
         Output("prog-calendar", "children"),
         Input("prog-window", "data"), Input("prog-selected", "data"),
-        Input("prog-refresh", "data"),
+        Input("prog-open", "data"), Input("prog-refresh", "data"),
         State("splash-player", "value"),
         prevent_initial_call=True,
     )
-    def _render_program_calendar(window, selected, _refresh, player_id):
-        return program.calendar_view(player_id, window, selected)
+    def _render_program_calendar(window, selected, is_open, _refresh, player_id):
+        return program.calendar_view(player_id, window, selected, open_day=bool(is_open),
+                                     is_coach=_is_coach())
 
     @dash_app.callback(
-        Output("prog-day", "children"),
+        Output("prog-arm", "children"),
         Input("prog-selected", "data"), Input("prog-refresh", "data"),
         State("splash-player", "value"),
         prevent_initial_call=True,
     )
-    def _render_program_day(selected, _refresh, player_id):
-        return program.day_view(player_id, selected, is_coach=_is_coach())
+    def _render_program_arm(selected, _refresh, player_id):
+        return program.arm_panel(player_id, selected)
 
     @dash_app.callback(
         Output("prog-refresh", "data", allow_duplicate=True),

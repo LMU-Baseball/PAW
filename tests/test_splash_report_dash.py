@@ -1209,7 +1209,7 @@ def test_view_mode_builds_only_the_open_tab():
     tab's charts cost ~2 s per switch); editing still builds them all."""
     from app.dashboards.splash_report import layout
     data = _minimal_render_data("High", "Low")
-    day = str(layout.render_from_data(data, editable=False, tab="dayplan"))
+    day = str(layout.render_from_data(data, editable=False, tab="calendar"))
     engine = str(layout.render_from_data(data, editable=False, tab="engine"))
     every = str(layout.render_from_data(data, editable=True, is_coach=True))
     assert "Graph(" not in day

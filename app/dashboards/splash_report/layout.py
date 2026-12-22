@@ -1202,14 +1202,14 @@ def player_hero(profile: dict, kpis: dict, plan: dict, scripts: list, pen: list,
 
 
 # Athlete Goals moved onto the player card and Workday Checklists into the
-# Day Plan's day types (2026-12-11, Brad).
+# day types (2026-12-11, Brad); Day Plan folded into Week Plan (2026-12-22).
 TABS: tuple[tuple[str, str], ...] = (
-    ("dayplan", "Day Plan"), ("calendar", "Week Plan"), ("scripts", "Bullpen Scripts"),
+    ("calendar", "Week Plan"), ("scripts", "Bullpen Scripts"),
     ("engine", "Build the Engine"), ("gas", "Gas Station"), ("drills", "Drill Package"),
 )
-# Tabs drawn by the Day Plan & Calendar code (splash_report/tabs/program.py);
+# Tabs drawn by the Week Plan code (splash_report/tabs/program.py);
 # the page's Edit/Save only acts on the others.
-PROGRAM_TABS = ("dayplan", "calendar")
+PROGRAM_TABS = ("calendar",)
 
 
 def tab_panel(key: str, children) -> html.Div:
