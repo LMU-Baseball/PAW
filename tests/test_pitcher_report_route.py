@@ -118,3 +118,50 @@ def test_player_gets_pdf_for_any_pitcher(app_ctx, monkeypatch):
     assert resp.status_code == 200
     assert resp.mimetype == "application/pdf"
     assert resp.data.startswith(b"%PDF-")
+
+
+# --- the report as a page (2026-12-22): Game Center / Bullpen Dashboard frame it ---
+
+def test_report_pages_render_html_framable_only_by_paw(app_ctx):
+    client = app_ctx.test_client()
+    assert client.get("/reports/pitcher/166/1.html").status_code in (302, 401)
+    _login(client, "p@lmu.edu")
+    with patch("app.reports.pitcher_postgame._build_html", return_value="<html>pg</html>"):
+        resp = client.get("/reports/pitcher/166/1.html")
+    assert resp.status_code == 200 and resp.mimetype == "text/html"
+    assert resp.get_data(as_text=True) == "<html>pg</html>"
+    assert resp.headers["X-Frame-Options"] == "SAMEORIGIN"
+    assert "frame-ancestors 'self'" in resp.headers["Content-Security-Policy-Report-Only"]
+    with patch("app.reports.bullpen_report._build_html", return_value="<html>bp</html>"):
+        resp = client.get("/reports/bullpen/1/2026-12-01.html")
+    assert resp.status_code == 200 and resp.get_data(as_text=True) == "<html>bp</html>"
+    # Every other page still refuses to be framed.
+    assert client.get("/pitching").headers["X-Frame-Options"] == "DENY"
+
+
+def test_report_page_with_no_data_says_so(app_ctx):
+    from app.reports.pitcher_postgame import ReportDataError
+    client = app_ctx.test_client()
+    _login(client, "c@lmu.edu")
+    with patch("app.reports.pitcher_postgame._build_html", side_effect=ReportDataError("x")):
+        resp = client.get("/reports/pitcher/166/1.html")
+    assert resp.status_code == 404 and "No postgame report" in resp.get_data(as_text=True)
+
+
+def test_game_center_and_bullpen_open_on_the_report_with_downloads(app_ctx):
+    from flask_login import login_user
+    from app.dashboards.bullpen import callbacks as bp_cb, selectors
+    from app.dashboards.pitching import callbacks as pit_cb
+    from app.dashboards import date_range as dr
+    with app_ctx.test_request_context("/"):
+        login_user(User.query.filter_by(email="c@lmu.edu").one())
+        out = str(pit_cb.postgame_report(1, "20261121-LoyolaMarymount-Private-1"))
+        assert "/reports/pitcher/20261121-LoyolaMarymount-Private-1/1.html" in out
+        assert "/reports/pitcher/20261121-LoyolaMarymount-Private-1/1.pdf" in out
+        assert "all.zip" in out and "Download PDF" in out
+        assert "Pick one outing" in str(pit_cb.postgame_report(1, dr.ALL_IN_RANGE))
+        bp = str(bp_cb.bullpen_report(1, "2026-12-01"))
+        assert "/reports/bullpen/1/2026-12-01.html" in bp and "Download PDF" in bp
+        assert "Pick one session" in str(bp_cb.bullpen_report(1, selectors.ALL_SESSIONS))
+        login_user(User.query.filter_by(email="p@lmu.edu").one())
+        assert "all.zip" not in str(pit_cb.postgame_report(1, "g1"))

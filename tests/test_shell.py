@@ -104,8 +104,8 @@ def test_section_hubs_render_and_link(logged_in_client):
     # Pitching hub lists its two actions.
     ph = logged_in_client.get("/pitching")
     assert ph.status_code == 200
-    assert b"/dash/pitching/" in ph.data           # Stats Dashboard
-    assert b"/reports/pitching" in ph.data          # Postgame Reports
+    assert b"/dash/pitching/" in ph.data           # Game Center (postgame report on the page)
+    assert b"/reports/pitching" not in ph.data      # no separate PDF card (2026-12-22)
 
     # Hitting hub: Stats Dashboard + Practice (HitTrax) both live.
     hh = logged_in_client.get("/hitting")

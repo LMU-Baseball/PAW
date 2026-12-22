@@ -216,16 +216,11 @@ def test_renumber_and_round_helpers():
     assert out[velo_col].tolist() == [90.12, 80.99]  # rounded 2dp
 
 
-def test_trends_render_has_controls_live():
+def test_trends_render_is_strike_pct_only_live():
     from app.dashboards.bullpen.tabs import trends
     s = str(trends.render(GEIS, "2025-09-01", "2026-05-13"))
-    assert "bp-trend-metric" in s and "bp-trend-body" in s
-
-
-def test_trends_render_no_chips():
-    from app.dashboards.bullpen.tabs import trends
-    s = str(trends.render(GEIS, "2025-09-01", "2026-05-13"))
-    assert "bp-trend-metric" in s and "bp-trend-chip" not in s and "bp-trend-active" not in s
+    assert "STRIKE % BY PITCH TYPE" in s and "bp-trend-body" in s
+    assert "bp-trend-metric" not in s and "bp-trend-chip" not in s
 
 
 def test_trends_render_empty_pitcher():
@@ -256,12 +251,9 @@ def test_trend_small_multiples_grid():
     assert charts.trend_small_multiples(df, "movement") is not None
 
 
-def test_trends_metric_list_swaps_command_for_strikepct():
+def test_trends_default_to_strikepct():
     from app.dashboards.bullpen.tabs import trends
-    values = [val for val, _ in trends._METRICS]
-    labels = [lbl for _, lbl in trends._METRICS]
-    assert "Strike %" in labels and "Command" not in labels
-    assert "strikepct" in values and "command" not in values
+    assert trends.METRIC == "strikepct"
 
 
 def test_trend_small_multiples_strikepct_plots_strike_pct_series():
@@ -314,8 +306,9 @@ def test_serve_layout_wires_tabs_and_window(server):
     import inspect
     from app.dashboards.bullpen import layout
     src = inspect.getsource(layout.serve_layout)
-    assert '"session"' in src and '"trends"' in src
-    assert "Session Detail" in src and "Development Trends" in src
+    assert '"report"' in src and '"trends"' in src
+    assert "Bullpen Report" in src and "Development Trends" in src
+    assert "Session Detail" not in src
     assert layout.WINDOW_MIN == "2025-09-01"
 
 

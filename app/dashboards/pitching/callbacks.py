@@ -11,9 +11,24 @@ from app.data import pitching as P
 from app.data import pitching_caps
 from app.data import video as videodata
 from app.dashboards import background_warm, date_range as dr, notes_ui, video as videotab
+from app.dashboards import report_view
 from app.dashboards.pitching import layout, selectors
 from app.dashboards.pitching.tabs import (last_outings, location_movement,
                                           pitch_breakdown, counts, heatmaps)
+
+
+def postgame_report(pitcher_id, game_id):
+    """Game Center's first tab: the postgame one-pager for the picked outing,
+    with Download PDF under it (and every pitcher's PDFs for coaches)."""
+    if pitcher_id is None:
+        return report_view.empty("Select a pitcher.")
+    if game_id in (None, dr.ALL_IN_RANGE):
+        return report_view.empty("Pick one outing to see its postgame report.")
+    page, pdf = report_view.postgame_urls(game_id, pitcher_id)
+    extra = None
+    if getattr(current_user, "is_coach", False):
+        extra = [("Download every pitcher (zip)", report_view.game_zip_url(game_id))]
+    return report_view.report_view(page, pdf, extra=extra)
 
 
 def _read_game_df(data_json):
@@ -193,6 +208,8 @@ def register_callbacks(dash_app) -> None:
         State("selection", "data"),
     )
     def _render_tab(tab, data_json, sel):
+        if tab == "report":
+            return postgame_report((sel or {}).get("pitcher_id"), (sel or {}).get("game_id"))
         if tab == "outings":
             sel = sel or {}
             anchor = _outings_anchor(sel)
