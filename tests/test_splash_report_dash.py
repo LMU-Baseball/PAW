@@ -1216,3 +1216,15 @@ def test_view_mode_builds_only_the_open_tab():
     assert "Graph(" in engine
     assert len(day) < len(engine) < len(every)
     assert all(f"paw-tab-{k}" in day for k, _ in layout.TABS if k not in layout.PROGRAM_TABS)
+
+
+def test_carried_scripts_keep_pitches_but_not_results():
+    from app.dashboards.splash_report import layout
+    scripts = pd.DataFrame([{"script_number": 1, "goal": "FB command", "measurable": "",
+                             "script_type": "Pitch Design", "pitch_design_result": "+2 IVB"}])
+    rows = {1: pd.DataFrame([{"row_num": 1, "pitch_type": "FB", "ball_info": "",
+                              "info": "up", "result": "Strike"}])}
+    s, r = layout._without_results(scripts, rows)
+    assert s.loc[0, "goal"] == "FB command" and s.loc[0, "pitch_design_result"] == ""
+    assert r[1].loc[0, "pitch_type"] == "FB" and r[1].loc[0, "result"] == ""
+    assert rows[1].loc[0, "result"] == "Strike"

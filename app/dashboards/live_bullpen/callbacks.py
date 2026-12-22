@@ -110,11 +110,13 @@ def register_callbacks(app) -> None:
 
         @app.callback(Output(f"lb-set{n}-table", "data", allow_duplicate=True),
                       Output(f"lb-set{n}-summary", "children"),
+                      Output(f"lb-set{n}-table", "dropdown"),
                       Input(f"lb-set{n}-table", "data"),
                       prevent_initial_call=True)
         def _on_rows(rows):
             fixed = renumbered(rows)
-            return (no_update if fixed is None else fixed), tables.summary_line(rows or [])
+            return ((no_update if fixed is None else fixed), tables.summary_line(rows or []),
+                    tables.dropdowns(rows or []))
 
     @app.callback(Output("lb-total", "children"),
                   *[Input(f"lb-set{n}-table", "data") for n in SETS])

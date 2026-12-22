@@ -14,7 +14,7 @@ def build_pitching_dash(server) -> Dash:
         url_base_pathname="/dash/pitching/",
         suppress_callback_exceptions=True,
         compress=True,
-        title="Pitching — The PAW",
+        title="Game Center — The PAW",
     )
     dash_app.index_string = INDEX_STRING
     dash_app.layout = layout.serve_layout

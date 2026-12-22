@@ -24,7 +24,8 @@ from app.extensions import db
 KINDS = ("velo", "moderate", "recovery", "off")
 KIND_LABELS = {"velo": "Velo day", "moderate": "Moderate", "recovery": "Recovery", "off": "Off"}
 # The mockup's day colors. Velo is the brand crimson.
-KIND_COLORS = {"velo": "#9A0021", "moderate": "#D9A520", "recovery": "#3E9B5B", "off": "#8A8A8A"}
+# 2026-12-22 coaches: yellow = Moderate, green = High, red = Recovery.
+KIND_COLORS = {"velo": "#3E9B5B", "moderate": "#D9A520", "recovery": "#9A0021", "off": "#8A8A8A"}
 ARM_FEEL = (1, 2, 3, 4, 5)
 WORK_SECTION = "Sprint & Lift"
 

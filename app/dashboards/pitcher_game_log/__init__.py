@@ -9,7 +9,7 @@ from app.dashboards.shell import index_string
 def build_pitcher_game_log_dash(server) -> Dash:
     dash_app = Dash(__name__, server=server, url_base_pathname="/dash/pitcher-game-log/",
                     suppress_callback_exceptions=True, compress=True,
-                    title="Pitching Game Log — The PAW")
+                    title="Pitch Log — The PAW")
     dash_app.index_string = index_string()
     dash_app.layout = layout.serve_layout
     callbacks.register_callbacks(dash_app)

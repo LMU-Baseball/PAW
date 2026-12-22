@@ -26,12 +26,17 @@ def padded_rows(rows: list[dict], minimum: int = LB.DEFAULT_ROWS) -> list[dict]:
     return out
 
 
+def dropdowns(rows: list[dict]) -> dict:
+    return {"pitch_type": {"options": _opts(LB.pitch_type_choices(rows))},
+            "result": {"options": _opts(LB.RESULTS)},
+            "swinging": {"options": _opts(LB.SWING)}}
+
+
 def set_table(set_number: int, rows: list[dict], editable: bool) -> dash_table.DataTable:
     return dash_table.DataTable(
         id=f"lb-set{set_number}-table",
         columns=[
             {"name": "#", "id": "pitch_no", "editable": False},
-            {"name": "Script", "id": "cue", "editable": False},
             {"name": "Pitch Type", "id": "pitch_type", "presentation": "dropdown"},
             {"name": "Velo", "id": "velo", "type": "numeric"},
             {"name": "Ball/Strike", "id": "result", "presentation": "dropdown"},
@@ -40,16 +45,12 @@ def set_table(set_number: int, rows: list[dict], editable: bool) -> dash_table.D
         data=padded_rows(rows),
         editable=editable,
         row_deletable=editable,
-        dropdown={"pitch_type": {"options": _opts(LB.PITCH_TYPES)},
-                  "result": {"options": _opts(LB.RESULTS)},
-                  "swinging": {"options": _opts(LB.SWING)}},
+        dropdown=dropdowns(padded_rows(rows)),
         style_table={"overflowX": "auto"},
         style_header=_HEADER,
         style_cell=_CELL,
         style_cell_conditional=[{"if": {"column_id": "pitch_no"}, "minWidth": "36px",
-                                 "width": "36px", "color": "#777"},
-                                {"if": {"column_id": "cue"}, "color": "#777",
-                                 "fontStyle": "italic"}],
+                                 "width": "36px", "color": "#777"}],
         style_data_conditional=[
             {"if": {"filter_query": "{result} = 'Strike'", "column_id": "result"},
              "backgroundColor": "#f8dddd"},

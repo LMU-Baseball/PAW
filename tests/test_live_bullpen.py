@@ -77,7 +77,6 @@ def test_other_pens_are_untouched_by_a_save(engine):
 @pytest.mark.parametrize("row, msg", [
     (_pitch(velo="fast"), "velo must be a number"),
     (_pitch(velo=140), "looks off"),
-    (_pitch(pt="Gyro"), "pitch type must be one of"),
     (_pitch(result="Foul"), "ball/strike must be one of"),
     (_pitch(swinging="Maybe"), "swinging must be one of"),
 ])
@@ -256,10 +255,9 @@ def test_picking_a_script_fills_pitch_types_but_never_over_typed_work(monkeypatc
     blank = [{**LB.blank_row(), "pitch_no": i} for i in range(1, 17)]
     rows, prefill = callbacks.fill_from_script(4, PID, DAY, blank, [])
     assert seen["key"] == (PID, "2026/2027", "Winter", 4)
-    assert [(r["pitch_type"], r.get("cue")) for r in rows[:5]] == [
-        ("Fastball", None), (None, "Choice"), ("Slider", None), ("Sinker", None),
-        (None, None)]
-    assert len(rows) == LB.DEFAULT_ROWS and prefill == ["Fastball", None, "Slider", "Sinker"]
+    assert [r["pitch_type"] for r in rows[:5]] == [
+        "Fastball", "Choice", "Slider", "Sinker", None]
+    assert len(rows) == LB.DEFAULT_ROWS and prefill == ["Fastball", "Choice", "Slider", "Sinker"]
     # Switching scripts before anything is typed refills.
     assert callbacks.fill_from_script(5, PID, DAY, rows, prefill)[0] is not callbacks.no_update
     # A velo typed, or a pitch type changed by hand, blocks any refill.
@@ -278,9 +276,13 @@ def test_picking_a_script_fills_pitch_types_but_never_over_typed_work(monkeypatc
     assert callbacks.fill_from_script(4, PID, DAY, blank, [])[0] is callbacks.no_update
 
 
-def test_cue_is_not_saved_and_old_pitch_names_read_as_new(engine):
-    rows = [{**LB.blank_row(), "cue": "Choice"}, {**_pitch("4-Seam"), "cue": None},
+def test_script_words_sit_in_pitch_type_and_save_blank_if_left(engine):
+    rows = [{**LB.blank_row(), "pitch_type": "Choice"}, _pitch("4-Seam"),
             _pitch("2-Seam", 88.0)]
+    assert LB.pitch_type_choices(rows) == [*LB.PITCH_TYPES, "Choice"]
+    assert LB.pitch_type_choices([]) == list(LB.PITCH_TYPES)
+    left = {**_pitch("Choice"), "velo": 87.0}
+    assert LB.clean_rows([left])[0]["pitch_type"] is None
     assert LB.save_pen(PID, DAY, _sets(), {1: rows, 2: []}) == 2
     with engine.begin() as conn:
         conn.execute(text(f"UPDATE {LB.PITCHES_TABLE} SET pitch_type = '2-Seam' "
