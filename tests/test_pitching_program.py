@@ -32,9 +32,9 @@ def _types(days, first, n):
 def test_build_lays_down_a_and_b_weeks_like_the_mockup(app):
     assert P.build_program(PID, MON + timedelta(days=2), 5) == 35
     days = P.read_days(PID, MON, MON + timedelta(days=34))
-    assert _types(days, MON, 7) == ["Moderate", "WB Velo", "Recovery", "Moderate",
-                                    "Plyo Velo", "Recovery", "Off"]
-    assert _types(days, MON + timedelta(days=7), 7) == ["Moderate", "Recovery", "WB Velo",
+    assert _types(days, MON, 7) == ["Moderate", "High", "Recovery", "Moderate",
+                                    "High", "Recovery", "Off"]
+    assert _types(days, MON + timedelta(days=7), 7) == ["Moderate", "Recovery", "High",
                                                         "Recovery", "Moderate", "Recovery", "Off"]
     assert days["2026-12-08"]["work"] == [P.SPRINT_TEST, P.LIFT_A]
     assert days["2026-12-22"]["work"] == [P.SPRINT_PLYO, P.LIFT_A]
@@ -50,7 +50,7 @@ def test_programs_run_past_five_weeks_and_differ_by_pitcher(app):
     assert P.program_end(PID) == MON + timedelta(days=83)
     assert P.read_days(OTHER, MON, MON)[MON.isoformat()]["template"] == "Moderate"
     assert P.read_days(OTHER, MON + timedelta(days=2), MON + timedelta(days=2))[
-        "2026-12-09"]["template"] == "WB Velo"
+        "2026-12-09"]["template"] == "High"
     assert P.read_days(PID, "2026-12-09", "2026-12-09")["2026-12-09"]["template"] == "Recovery"
 
 
@@ -63,10 +63,10 @@ def test_extending_later_keeps_week_numbers_and_sprint_test_cadence(app):
 
 def test_coach_changes_one_day(app):
     P.build_program(PID, MON, 1)
-    P.save_day(PID, MON, "WB Velo", "Sprint test\n\nLift A", note="Extra long toss")
+    P.save_day(PID, MON, "High", "Sprint test\n\nLift A", note="Extra long toss")
     d = P.read_days(PID, MON, MON)[MON.isoformat()]
     assert (d["template"], d["work"], d["note"], d["week_type"]) == \
-        ("WB Velo", ["Sprint test", "Lift A"], "Extra long toss", "A")
+        ("High", ["Sprint test", "Lift A"], "Extra long toss", "A")
     P.clear_day(PID, MON)
     assert P.checklist(PID, MON) is None
 
@@ -146,3 +146,29 @@ def test_create_all_twice_keeps_rows(app):
     db.create_all()
     db.create_all()
     assert len(P.read_days(PID, MON, MON + timedelta(days=6))) == 7
+
+
+def test_high_is_one_generic_checklist_and_the_label_coaches_use(app):
+    assert P.KIND_LABELS["velo"] == "High"
+    names = P.template_names()
+    assert "High" in names and "WB Velo" not in names and "Plyo Velo" not in names
+    titles = [i["title"] for i in P.get_template("High")["items"]]
+    assert "Velo work (water bag or plyo)" in titles
+
+
+def test_days_planned_under_the_old_velo_types_open_as_high_and_keep_ticks(app):
+    P.save_day(PID, MON, "WB Velo", [])
+    first = P.get_template("High")["items"][0]
+    P.toggle_box(PID, MON, first["id"])
+    day = P.checklist(PID, MON)
+    assert day["template"] == "High" and day["kind"] == "velo"
+    assert "Velo work (water bag or plyo)" in [i["title"] for i in day["sections"]["Throw"]]
+    assert P.progress(PID, MON, MON)[MON.isoformat()][0] == 1
+
+
+def test_a_saved_version_of_an_old_velo_type_still_wins(app):
+    P.save_template("Plyo Velo", "velo", [{"title": "Our own plyo day"}])
+    P.save_day(PID, MON, "Plyo Velo", [])
+    day = P.checklist(PID, MON)
+    assert day["template"] == "Plyo Velo"
+    assert [i["title"] for i in day["sections"]["Throw"]] == ["Our own plyo day"]

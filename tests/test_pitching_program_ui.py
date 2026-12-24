@@ -76,7 +76,7 @@ def test_calendar_shows_day_types_work_and_progress(server):
         P.toggle_box(PID, monday, mon["sections"]["Throw"][0]["keys"][0])
     out = str(_as(server, "p@lmu.edu", lambda: program.calendar_view(
         PID, monday.isoformat(), monday.isoformat())))
-    assert "WB Velo" in out and "Plyo Velo" in out and P.SPRINT_TEST in out
+    assert "High" in out and "WB Velo" not in out and P.SPRINT_TEST in out
     assert "8%" in out  # 1 of 12 boxes
 
 
