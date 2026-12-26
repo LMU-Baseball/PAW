@@ -233,10 +233,27 @@ def arm_panel(player_id, iso: str) -> html.Div:
                     className="paw-arm-panel")
 
 
+def _day_type_row(player_id, plan: dict | None) -> html.Div:
+    """Coaches change one pitcher's single day (say Tuesday to Off) without
+    rebuilding weeks; the day's sprint/lift work and note stay."""
+    names = P.template_names(player_id)
+    return html.Div([
+        html.Span("Day type", style={**_LABEL, "margin": "0"}),
+        html.Div(dcc.Dropdown(id="prog-day-template", clearable=False,
+                              options=[{"label": n, "value": n} for n in names],
+                              value=plan["template"] if plan else None,
+                              placeholder="Pick a day type"),
+                 style={"flex": "1", "minWidth": "160px"}),
+        _btn("Set this day", "prog-day-set", CRIMSON),
+    ], className="paw-day-type", style={"display": "flex", "gap": "8px", "alignItems": "center",
+                                        "flexWrap": "wrap", "marginBottom": "10px"})
+
+
 def day_view(player_id, iso: str, *, is_coach: bool):
     """The checklist that drops open under a tapped day: the day's type,
     what was thrown, and its boxes. An Off day (or nothing planned) has no
-    checklist, so it opens nothing unless something was thrown that day."""
+    checklist, so it opens nothing for a pitcher unless something was thrown
+    that day; a coach still gets the day-type picker."""
     if player_id is None:
         return None
     d = date.fromisoformat(iso)
@@ -260,12 +277,12 @@ def day_view(player_id, iso: str, *, is_coach: bool):
                               style={**nav_btn, "marginLeft": "6px"})]),
     ], style={"display": "flex", "justifyContent": "space-between", "alignItems": "center",
               "marginBottom": "10px"})
-    parts = [header]
+    parts = [header, _day_type_row(player_id, plan) if is_coach else None]
     thrown = PC.throwing_days(player_id, d, d).get(iso)
     if thrown:
         parts.append(_thrown_card(thrown))
     if plan is None or plan["kind"] == "off":
-        if not thrown:
+        if not thrown and not is_coach:
             return None
         parts.append(html.Div("Off day." if plan else "Nothing planned for this day.",
                               style={"padding": "6px 0", "fontWeight": "bold"}))

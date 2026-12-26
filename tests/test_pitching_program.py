@@ -148,27 +148,29 @@ def test_create_all_twice_keeps_rows(app):
     assert len(P.read_days(PID, MON, MON + timedelta(days=6))) == 7
 
 
-def test_high_is_one_generic_checklist_and_the_label_coaches_use(app):
+def test_high_is_the_generic_default_and_velo_options_stay_pickable(app):
     assert P.KIND_LABELS["velo"] == "High"
     names = P.template_names()
-    assert "High" in names and "WB Velo" not in names and "Plyo Velo" not in names
-    titles = [i["title"] for i in P.get_template("High")["items"]]
-    assert "Velo work (water bag or plyo)" in titles
+    assert {"High", "WB Velo", "Plyo Velo"} <= set(names)
+    assert all(P.get_template(n)["kind"] == "velo" for n in ("High", "WB Velo", "Plyo Velo"))
+    assert "Velo work (water bag or plyo)" in [i["title"] for i in P.get_template("High")["items"]]
+    assert "Water bag velo work" in [i["title"] for i in P.get_template("WB Velo")["items"]]
 
 
-def test_days_planned_under_the_old_velo_types_open_as_high_and_keep_ticks(app):
+def test_days_planned_as_a_velo_option_keep_that_list_and_ticks(app):
     P.save_day(PID, MON, "WB Velo", [])
-    first = P.get_template("High")["items"][0]
+    first = P.get_template("WB Velo")["items"][0]
     P.toggle_box(PID, MON, first["id"])
     day = P.checklist(PID, MON)
-    assert day["template"] == "High" and day["kind"] == "velo"
-    assert "Velo work (water bag or plyo)" in [i["title"] for i in day["sections"]["Throw"]]
+    assert day["template"] == "WB Velo" and day["kind"] == "velo"
+    assert "Water bag velo work" in [i["title"] for i in day["sections"]["Throw"]]
     assert P.progress(PID, MON, MON)[MON.isoformat()][0] == 1
 
 
-def test_a_saved_version_of_an_old_velo_type_still_wins(app):
-    P.save_template("Plyo Velo", "velo", [{"title": "Our own plyo day"}])
-    P.save_day(PID, MON, "Plyo Velo", [])
-    day = P.checklist(PID, MON)
-    assert day["template"] == "Plyo Velo"
-    assert [i["title"] for i in day["sections"]["Throw"]] == ["Our own plyo day"]
+def test_a_coach_saved_checklist_wins_over_the_built_in_list(app):
+    for name in ("Moderate", "Recovery", "Plyo Velo"):
+        P.save_template(name, P.get_template(name)["kind"], [{"title": f"Our own {name}"}])
+    P.save_day(PID, MON, "Recovery", [])
+    assert [i["title"] for i in P.checklist(PID, MON)["sections"]["Throw"]] == ["Our own Recovery"]
+    assert [i["title"] for i in P.get_template("Moderate")["items"]] == ["Our own Moderate"]
+    assert [i["title"] for i in P.get_template("Plyo Velo")["items"]] == ["Our own Plyo Velo"]

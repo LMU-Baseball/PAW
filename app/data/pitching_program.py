@@ -72,18 +72,8 @@ DEFAULT_TEMPLATES: dict[str, dict] = {
         "Dynamic Warm Up", "Soft Tissue Prep", "Armored Heat Pre", "Crossover Activation",
         "Feet Set Plyo's", "Catch Play (Desired Distance)", "Feet Moving Plyo's",
         "Velo work (water bag or plyo)", "Crossover Recovery Eccentric", "Gas Station"])},
-    "Recovery": {"kind": "recovery", "items": _simple("Recovery", [
-        "Dynamic Warm Up", "Recovery Protocol (Video)", "Armored Heat Pre",
-        "Crossover Activation", "Optional 15-20 Throws (Football/Baseball)",
-        "Hold Runners/Looks (10 reps)"])},
-    "Off": {"kind": "off", "items": []},
-}
-
-# Before 2026-12-22 the two velo days were separate "WB Velo" / "Plyo Velo"
-# types; coaches now want one generic High checklist. Days already planned
-# under the old names open as High, unless a coach had saved their own
-# version of the old type, which then still wins.
-LEGACY_TEMPLATES: dict[str, dict] = {
+    # The two velo-specific High days stay pickable for a single day
+    # (2026-12-26, Brad: keep the activity options until Sean confirms).
     "WB Velo": {"kind": "velo", "items": _simple("Throw", [
         "Dynamic Warm Up", "Soft Tissue Prep", "Armored Heat Pre", "Crossover Activation",
         "Feet Set Plyo's", "Catch Play (Desired Distance)", "Feet Moving Plyo's",
@@ -92,8 +82,12 @@ LEGACY_TEMPLATES: dict[str, dict] = {
         "Dynamic Warm Up", "Soft Tissue Prep", "Armored Heat Pre", "Crossover Activation",
         "Feet Set Plyo's", "Catch Play (Desired Distance)", "Feet Moving Plyo's",
         "Plyo velo work", "Crossover Recovery Eccentric", "Gas Station"])},
+    "Recovery": {"kind": "recovery", "items": _simple("Recovery", [
+        "Dynamic Warm Up", "Recovery Protocol (Video)", "Armored Heat Pre",
+        "Crossover Activation", "Optional 15-20 Throws (Football/Baseball)",
+        "Hold Runners/Looks (10 reps)"])},
+    "Off": {"kind": "off", "items": []},
 }
-LEGACY_NAME = "High"
 
 LIFT_A = "Lift A · Lower strength-speed"
 LIFT_B = "Lift B · Speed / upper / med ball"
@@ -171,15 +165,6 @@ def _stored(name: str, player_id) -> ProgramTemplate | None:
     return q.first()
 
 
-def resolve_name(name: str, player_id=None) -> str:
-    """The day type a stored day's template name means today."""
-    if name not in LEGACY_TEMPLATES:
-        return name
-    if (player_id is not None and _stored(name, player_id)) or _stored(name, None):
-        return name
-    return LEGACY_NAME
-
-
 def template_names(player_id=None) -> list[str]:
     names = list(DEFAULT_TEMPLATES)
     q = ProgramTemplate.query.filter(ProgramTemplate.player_id.is_(None))
@@ -206,10 +191,7 @@ def get_template(name: str, player_id=None, *, scope: str = "auto") -> dict:
     if row is not None:
         return {"name": name, "kind": row.kind, "items": json.loads(row.items or "[]"),
                 "custom_for_player": row.player_id is not None}
-    if name in LEGACY_TEMPLATES and resolve_name(name, player_id) != name:
-        return {**get_template(LEGACY_NAME, player_id, scope=scope), "name": LEGACY_NAME}
-    default = (DEFAULT_TEMPLATES.get(name) or LEGACY_TEMPLATES.get(name)
-               or {"kind": "moderate", "items": []})
+    default = DEFAULT_TEMPLATES.get(name) or {"kind": "moderate", "items": []}
     return {"name": name, "kind": default["kind"],
             "items": [dict(i) for i in default["items"]], "custom_for_player": False}
 
@@ -322,7 +304,7 @@ def program_end(player_id) -> date | None:
 
 
 def _day_dict(row: ProgramDay) -> dict:
-    return {"date": row.day.isoformat(), "template": resolve_name(row.template, row.player_id), "week_type": row.week_type,
+    return {"date": row.day.isoformat(), "template": row.template, "week_type": row.week_type,
             "work": (row.work or "").splitlines(), "note": row.note or ""}
 
 

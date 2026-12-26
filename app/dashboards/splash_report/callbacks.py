@@ -943,6 +943,25 @@ def _register_program_callbacks(dash_app) -> None:
         return no_update, no_update, no_update
 
     @dash_app.callback(
+        Output("prog-refresh", "data", allow_duplicate=True),
+        Output("prog-status", "children", allow_duplicate=True),
+        Input("prog-day-set", "n_clicks"),
+        State("prog-day-template", "value"),
+        State("splash-player", "value"), State("prog-selected", "data"),
+        State("prog-refresh", "data"),
+        prevent_initial_call=True,
+    )
+    def _on_program_day_type(_n, template, player_id, selected, refresh):
+        if not _triggered_click() or not _is_coach() or player_id is None or not selected:
+            return no_update, no_update
+        if not template:
+            return no_update, "Pick a day type first."
+        day = P.read_days(player_id, selected, selected).get(selected) or {}
+        P.save_day(player_id, selected, template, day.get("work") or [], day.get("note"),
+                   updated_by=getattr(current_user, "id", None))
+        return (refresh or 0) + 1, f"{date.fromisoformat(selected):%a %b} {int(selected[-2:])} set to {template}."
+
+    @dash_app.callback(
         Output("prog-calendar", "children"),
         Input("prog-window", "data"), Input("prog-selected", "data"),
         Input("prog-open", "data"), Input("prog-refresh", "data"),
