@@ -126,7 +126,6 @@ _INDEX_STRING = """<!DOCTYPE html>
   /* Built on the Bluff's tabs (splash_report/layout.py TABS): every panel
      stays in the page; the wrapper's paw-show-<tab> class shows one. */
   .paw-tab-panel { display: none; }
-  .paw-show-dayplan .paw-tab-dayplan,
   .paw-show-calendar .paw-tab-calendar,
   .paw-show-scripts .paw-tab-scripts,
   .paw-show-engine .paw-tab-engine,
@@ -137,7 +136,14 @@ _INDEX_STRING = """<!DOCTYPE html>
                       border-radius: 8px; padding: 8px 14px; margin-bottom: 10px;
                       font-weight: bold; text-align: center; }
   .paw-day-col { max-width: 1100px; margin: 0 auto; }
-  .paw-day-glance > div { margin-bottom: 10px; }
+  .paw-arm-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+                   gap: 10px; margin-bottom: 10px; align-items: stretch; }
+  @media (max-width: 720px) {
+    .paw-arm-panel { grid-template-columns: minmax(0, 1fr); }
+    /* The month grid scrolls sideways on a phone; the open checklist stays
+       pinned to the screen instead of scrolling with it. */
+    .paw-week-drop { position: sticky; left: 0; max-width: calc(100vw - 48px); }
+  }
   .paw-gas-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
                  gap: 10px; align-items: start; }
   .paw-script-grid { display: grid; gap: 14px; align-items: start;

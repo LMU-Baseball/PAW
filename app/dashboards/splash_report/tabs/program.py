@@ -1,5 +1,7 @@
-"""Built on the Bluff's Day Plan and Calendar tabs: the checklist for the
-selected day, and the pitcher's program calendar (weeks of A/B days).
+"""Built on the Bluff's Week Plan tab: the pitcher's program calendar (weeks
+of A/B days), arm feel always on top, and the checklist for a tapped day
+dropping open under that day's week (2026-12-22 coaches: Day Plan and Calendar
+merged into one Week Plan tab).
 
 Everyone can look at any pitcher's program. A pitcher ticks boxes and rates
 arm feel only on their own; coaches can on anyone's, and only coaches get the
@@ -15,6 +17,7 @@ from flask_login import current_user
 
 from app.dashboards.shell import BLUE, CRIMSON
 from app.data import pitching_program as P
+from app.data import player_checkin as PC
 from app.data import splash_report as SR
 
 _DAYS = ("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")
@@ -70,7 +73,7 @@ def _pill(template: str, kind: str) -> html.Span:
 # -------------------------------- calendar ---------------------------------
 
 def _cell(iso: str, day: dict | None, prog: tuple[int, int] | None, kind: str | None,
-          *, selected: bool, today: bool) -> html.Button:
+          *, selected: bool, today: bool, thrown: dict | None = None) -> html.Button:
     d = date.fromisoformat(iso)
     color = P.KIND_COLORS.get(kind, "#ddd")
     top = [html.Span(f"{_DAYS[d.weekday()].title()} {d.month}/{d.day}",
@@ -85,6 +88,10 @@ def _cell(iso: str, day: dict | None, prog: tuple[int, int] | None, kind: str | 
                                                      "lineHeight": "1.1", "marginTop": "2px",
                                                      "color": "#161616"}))
         body += [html.Div(w, style={"fontSize": "12px", "color": "#333"}) for w in day["work"]]
+    if thrown:
+        body.append(html.Div("⚾ " + PC.headline(thrown), title="Thrown (Trackman / live pen)",
+                             style={"fontSize": "12px", "fontWeight": "bold", "color": BLUE,
+                                    "marginTop": "3px"}))
     return html.Button(body, id={"type": "prog-cell", "date": iso}, n_clicks=0, style={
         "textAlign": "left", "verticalAlign": "top", "background": "#fff", "cursor": "pointer",
         "border": f"2px solid {CRIMSON if selected else '#e2e2e2'}",
@@ -92,10 +99,12 @@ def _cell(iso: str, day: dict | None, prog: tuple[int, int] | None, kind: str | 
         "minHeight": "92px", "width": "100%", "fontSize": "13px"})
 
 
-def calendar_view(player_id, window_start: str, selected: str) -> html.Div:
+def calendar_view(player_id, window_start: str, selected: str, *, open_day: bool = False,
+                  is_coach: bool = False) -> html.Div:
     """One month, Monday to Sunday like the program weeks (2026-12-11, Brad:
     a literal monthly calendar). Days from the months either side fill out
-    the first and last rows, faded."""
+    the first and last rows, faded. With `open_day`, the selected day's
+    checklist drops open under its week."""
     if player_id is None:
         return html.Div("Select a pitcher.")
     month = month_of(date.fromisoformat(window_start))
@@ -103,18 +112,24 @@ def calendar_view(player_id, window_start: str, selected: str) -> html.Div:
     last = P.monday_of(shift_month(month, 1) - timedelta(days=1)) + timedelta(days=6)
     days = P.read_days(player_id, first, last)
     prog = P.progress(player_id, first, last)
+    thrown = PC.throwing_days(player_id, first, last)
     kinds = {iso: P.get_template(d["template"], player_id)["kind"] for iso, d in days.items()}
     today = date.today().isoformat()
     head = [html.Div(d, style={"textAlign": "center", "fontWeight": "bold", "color": "#555",
                                "fontSize": "13px"}) for d in _DAYS]
     cells = []
+    drop = day_view(player_id, selected, is_coach=is_coach) if open_day and selected else None
     for i in range((last - first).days + 1):
         day = first + timedelta(days=i)
         iso = day.isoformat()
         cell = _cell(iso, days.get(iso), prog.get(iso), kinds.get(iso),
-                     selected=iso == selected, today=iso == today)
+                     selected=iso == selected, today=iso == today, thrown=thrown.get(iso))
         cells.append(cell if day.month == month.month
                      else html.Div(cell, style={"opacity": "0.45"}))
+        if drop is not None and day.weekday() == 6 and P.monday_of(day) == P.monday_of(
+                date.fromisoformat(selected)):
+            cells.append(html.Div(drop, className="paw-week-drop",
+                                  style={"gridColumn": "1 / -1"}))
     title = html.Div(f"{month:%B %Y}", style={"fontFamily": _TEKO, "fontSize": "28px",
                                               "textAlign": "center", "lineHeight": "1",
                                               "marginBottom": "6px"})
@@ -125,7 +140,9 @@ def calendar_view(player_id, window_start: str, selected: str) -> html.Div:
         "display": "inline-block", "width": "12px", "height": "12px", "borderRadius": "3px",
         "background": P.KIND_COLORS[k], "marginRight": "5px", "verticalAlign": "middle"}),
         P.KIND_LABELS[k]], style={"marginRight": "16px"}) for k in P.KINDS]
-        + [html.Span("% = share of boxes ticked", style={"color": BLUE, "fontWeight": "bold"})],
+        + [html.Span("% = share of boxes ticked · ⚾ = pitches thrown · top velo · "
+                     "tap a day for its checklist",
+                     style={"color": BLUE, "fontWeight": "bold"})],
         style={"fontSize": "13px", "marginTop": "10px"})
     empty = None
     if not days:
@@ -133,7 +150,14 @@ def calendar_view(player_id, window_start: str, selected: str) -> html.Div:
                          + (" Use Build program above to lay one down." if
                             getattr(current_user, "is_coach", False) else ""),
                          style={"padding": "8px 0", "fontWeight": "bold", "color": CRIMSON})
-    return html.Div([title, empty, html.Div(grid, style={"overflowX": "auto"}), legend])
+    # The day-tap callback also listens to the open day's ‹ › ✕ buttons, and
+    # Dash skips a callback whose inputs aren't on the page, so with no day
+    # open (folded, an Off day) they stay here hidden or taps would do nothing.
+    hidden = None if drop is not None else html.Div(
+        [html.Button(id=i, n_clicks=0) for i in ("prog-prev-day", "prog-next-day",
+                                                 "prog-close-day")],
+        style={"display": "none"})
+    return html.Div([title, empty, html.Div(grid, style={"overflowX": "auto"}), legend, hidden])
 
 
 # ------------------------------- day checklist -----------------------------
@@ -177,7 +201,7 @@ def _item_row(item: dict, checks: set, enabled: bool) -> html.Div:
         "borderTop": "1px solid #eee"})
 
 
-def _arm_row(arm_feel, enabled: bool) -> html.Div:
+def _arm_row(arm_feel, enabled: bool, d: date | None = None) -> html.Div:
     buttons = [html.Button(str(n), id={"type": "prog-arm", "score": n}, n_clicks=0,
                            disabled=not enabled, style={
         "flex": "1", "padding": "8px 0", "borderRadius": "6px", "fontWeight": "bold",
@@ -186,41 +210,52 @@ def _arm_row(arm_feel, enabled: bool) -> html.Div:
         "color": "#fff" if arm_feel == n else "#161616", "border": "1px solid #ccc"})
         for n in P.ARM_FEEL]
     return html.Div([
-        html.Div("How does your arm feel? Rate it before you throw.",
-                 style={"fontWeight": "bold", "marginBottom": "6px"}),
+        html.Div([html.Span("How does your arm feel? Rate it before you throw."),
+                  html.Span(f"{d:%a} {d:%b} {d.day}" if d else "",
+                            style={"color": CRIMSON})],
+                 style={"fontWeight": "bold", "marginBottom": "6px", "display": "flex",
+                        "justifyContent": "space-between", "gap": "8px", "flexWrap": "wrap"}),
         html.Div(buttons, style={"display": "flex", "gap": "8px"}),
         html.Div([html.Span("Sore, tell coach"), html.Span("Great")],
                  style={"display": "flex", "justifyContent": "space-between", "fontSize": "13px",
                         "color": "#555", "marginTop": "4px"}),
-    ], style={**_CARD, "borderTop": f"3px solid {CRIMSON}", "marginBottom": "10px"})
+    ], style={**_CARD, "borderTop": f"3px solid {CRIMSON}"})
 
 
-def _day_editor(player_id, iso: str, plan: dict | None) -> html.Div:
-    names = P.template_names(player_id)
-    return html.Details([
-        html.Summary("Edit this day", style={"fontWeight": "bold", "color": CRIMSON,
-                                             "cursor": "pointer"}),
-        html.Div([
-            html.Label("Day type", style=_LABEL),
-            dcc.Dropdown(id="prog-day-template", options=[{"label": n, "value": n} for n in names],
-                         value=plan["template"] if plan else None, clearable=False,
-                         placeholder="Pick a day type"),
-            html.Label("Sprint / lift work (one per line)", style={**_LABEL, "marginTop": "8px"}),
-            dcc.Textarea(id="prog-day-work", value="\n".join(plan["work"]) if plan else "",
-                         style={"width": "100%", "height": "60px"}),
-            html.Label("Coach note", style={**_LABEL, "marginTop": "8px"}),
-            dcc.Input(id="prog-day-note", value=plan["note"] if plan else "", type="text",
-                      style={"width": "100%"}),
-            html.Div([_btn("Save day", "prog-day-save", CRIMSON),
-                      _btn("Clear day", "prog-day-clear", BLUE)],
-                     style={"display": "flex", "gap": "8px", "marginTop": "10px"}),
-        ], style={"marginTop": "8px"}),
-    ], open=plan is None, style={**_CARD, "marginTop": "10px"})
-
-
-def day_view(player_id, iso: str, *, is_coach: bool) -> html.Div:
+def arm_panel(player_id, iso: str) -> html.Div:
+    """Top of the Week Plan, always showing: rate the selected day's arm feel,
+    beside the last four weeks of ratings."""
     if player_id is None:
         return html.Div()
+    d = date.fromisoformat(iso)
+    log = P.read_log(player_id, d)
+    return html.Div([_arm_row(log["arm_feel"], can_log(player_id), d), _arm_trend(player_id, d)],
+                    className="paw-arm-panel")
+
+
+def _day_type_row(player_id, plan: dict | None) -> html.Div:
+    """Coaches change one pitcher's single day (say Tuesday to Off) without
+    rebuilding weeks; the day's sprint/lift work and note stay."""
+    names = P.template_names(player_id)
+    return html.Div([
+        html.Span("Day type", style={**_LABEL, "margin": "0"}),
+        html.Div(dcc.Dropdown(id="prog-day-template", clearable=False,
+                              options=[{"label": n, "value": n} for n in names],
+                              value=plan["template"] if plan else None,
+                              placeholder="Pick a day type"),
+                 style={"flex": "1", "minWidth": "160px"}),
+        _btn("Set this day", "prog-day-set", CRIMSON),
+    ], className="paw-day-type", style={"display": "flex", "gap": "8px", "alignItems": "center",
+                                        "flexWrap": "wrap", "marginBottom": "10px"})
+
+
+def day_view(player_id, iso: str, *, is_coach: bool):
+    """The checklist that drops open under a tapped day: the day's type,
+    what was thrown, and its boxes. An Off day (or nothing planned) has no
+    checklist, so it opens nothing for a pitcher unless something was thrown
+    that day; a coach still gets the day-type picker."""
+    if player_id is None:
+        return None
     d = date.fromisoformat(iso)
     plan = P.checklist(player_id, d)
     week = P.week_number(player_id, d)
@@ -237,21 +272,26 @@ def day_view(player_id, iso: str, *, is_coach: bool) -> html.Div:
                   html.Div(_pill(plan["template"], plan["kind"]) if plan else None,
                            style={"marginTop": "4px"})],
                  style={"textAlign": "center"}),
-        html.Button("›", id="prog-next-day", n_clicks=0, style=nav_btn),
+        html.Div([html.Button("›", id="prog-next-day", n_clicks=0, style=nav_btn),
+                  html.Button("✕", id="prog-close-day", n_clicks=0, title="Close",
+                              style={**nav_btn, "marginLeft": "6px"})]),
     ], style={"display": "flex", "justifyContent": "space-between", "alignItems": "center",
               "marginBottom": "10px"})
-    parts = [header]
-    if plan is None:
-        parts.append(html.Div("Nothing planned for this day.", style={"padding": "6px 0",
-                                                                     "fontWeight": "bold"}))
+    parts = [header, _day_type_row(player_id, plan) if is_coach else None]
+    thrown = PC.throwing_days(player_id, d, d).get(iso)
+    if thrown:
+        parts.append(_thrown_card(thrown))
+    if plan is None or plan["kind"] == "off":
+        if not thrown and not is_coach:
+            return None
+        parts.append(html.Div("Off day." if plan else "Nothing planned for this day.",
+                              style={"padding": "6px 0", "fontWeight": "bold"}))
     else:
         log = P.read_log(player_id, d)
         enabled = can_log(player_id)
         if plan["note"]:
             parts.append(html.Div([html.Strong("Coach note: "), plan["note"]],
                                   style={**_CARD, "marginBottom": "10px"}))
-        if plan["kind"] != "off":
-            parts.append(_arm_row(log["arm_feel"], enabled))
         all_keys = [k for items in plan["sections"].values() for it in items for k in it["keys"]]
         done = sum(1 for k in all_keys if k in log["checks"])
         if plan["total"]:
@@ -276,73 +316,39 @@ def day_view(player_id, iso: str, *, is_coach: bool) -> html.Div:
                                 "alignItems": "center"}),
                 *[_item_row(it, log["checks"], enabled) for it in items],
             ], style={**_CARD, "borderTop": f"3px solid {CRIMSON}", "marginBottom": "10px"}))
-    if is_coach:
-        parts.append(_day_editor(player_id, iso, plan))
-    # One centered column (2026-12-11, Brad: a side panel left a blank
-    # strip under it), with the week and then arm-feel cards on top.
-    glance = html.Div([_week_glance(player_id, d), _arm_trend(player_id, d)],
-                      className="paw-day-glance")
-    return html.Div([parts[0], glance, *parts[1:]])
+    return html.Div(parts, style={"background": "#f6f6f6", "border": f"2px solid {CRIMSON}",
+                                  "borderRadius": "8px", "padding": "10px 12px",
+                                  "margin": "2px 0 6px"})
+
+
+def _thrown_card(thrown: dict[str, dict]) -> html.Div:
+    """What the pitcher actually threw that day, one line per source."""
+    rows = []
+    for source, label in PC.SOURCES:
+        s = thrown.get(source)
+        if not s:
+            continue
+        stats = [html.Strong(f"{s['pitches']} pitches")]
+        if s["top_velo"] is not None:
+            stats.append(html.Span(f" · top {s['top_velo']:.1f}"))
+        if s["fb_avg"] is not None:
+            stats.append(html.Span(f" · FB avg {s['fb_avg']:.1f}"))
+        rows.append(html.Div([
+            html.Div(label, style={"fontWeight": "bold", "color": CRIMSON, "fontSize": "13px"}),
+            html.Div(stats),
+            html.Div(PC.mix_line(s), style={"color": "#555", "fontSize": "13px"}),
+        ], style={"padding": "6px 0", "borderTop": "1px solid #eee"}))
+    return html.Div([
+        html.Div([html.Span("THROWN", style={"fontFamily": _TEKO, "fontSize": "22px"}),
+                  html.Span("from Trackman and live pens", style={"color": "#555",
+                                                                 "fontSize": "13px"})],
+                 style={"display": "flex", "justifyContent": "space-between",
+                        "alignItems": "center"}),
+        *rows,
+    ], style={**_CARD, "borderTop": f"3px solid {BLUE}", "marginBottom": "10px"})
 
 
 _FEEL_COLOR = {1: "#c0193a", 2: "#e0663a", 3: "#d9a400", 4: "#6aa84f", 5: "#3E9B5B"}
-
-
-def _week_glance(player_id, d: date) -> html.Div:
-    """Beside the checklist: the selected day's week, one tap per day."""
-    mon = P.monday_of(d)
-    sun = mon + timedelta(days=6)
-    days = P.read_days(player_id, mon, sun)
-    prog = P.progress(player_id, mon, sun)
-    feel = P.arm_feel_log(player_id, mon, sun)
-    kinds: dict[str, str] = {}
-    tiles = []
-    for i in range(7):
-        day = mon + timedelta(days=i)
-        iso = day.isoformat()
-        info = days.get(iso)
-        kind = None
-        if info:
-            kind = kinds.setdefault(info["template"],
-                                    P.get_template(info["template"], player_id)["kind"])
-        done, total = prog.get(iso, (0, 0))
-        pct = round(100 * done / total) if total else None
-        score = feel.get(iso)
-        tiles.append(html.Button([
-            html.Div(_DAYS[i], style={"fontWeight": "bold", "fontSize": "12px",
-                                      "color": CRIMSON if day == date.today() else "#555"}),
-            html.Div(info["template"] if info else "—",
-                     style={"fontFamily": _TEKO, "fontSize": "16px", "lineHeight": "1.05",
-                            "minHeight": "34px"}),
-            html.Div(html.Div(style={"width": f"{pct or 0}%", "height": "100%",
-                                     "background": BLUE}),
-                     style={"height": "5px", "background": "#e4e4e4", "borderRadius": "3px",
-                            "overflow": "hidden", "visibility": "visible" if total else "hidden"}),
-            html.Div([html.Span(f"{pct}%" if pct is not None else ""),
-                      html.Span(str(score) if score else "",
-                                title="Arm feel", style={
-                                    "background": _FEEL_COLOR.get(score, "transparent"),
-                                    "color": "#fff", "borderRadius": "50%", "width": "18px",
-                                    "height": "18px", "lineHeight": "18px",
-                                    "display": "inline-block", "textAlign": "center"})],
-                     style={"display": "flex", "justifyContent": "space-between",
-                            "alignItems": "center", "fontSize": "12px", "marginTop": "3px",
-                            "minHeight": "18px"}),
-        ], id={"type": "prog-week-day", "date": iso}, n_clicks=0, style={
-            "background": "#fff", "cursor": "pointer", "textAlign": "left", "padding": "5px 6px",
-            "border": f"2px solid {CRIMSON if day == d else '#e2e2e2'}",
-            "borderTop": f"4px solid {P.KIND_COLORS.get(kind, '#ddd')}", "borderRadius": "6px",
-            "minWidth": "0"}))
-    return html.Div([
-        html.Div([html.Span("THIS WEEK", style={"fontFamily": _TEKO, "fontSize": "22px"}),
-                  html.Span(f"{mon:%b} {mon.day} – {sun:%b} {sun.day}",
-                            style={"color": "#555", "fontWeight": "bold"})],
-                 style={"display": "flex", "justifyContent": "space-between",
-                        "alignItems": "center"}),
-        html.Div(tiles, style={"display": "grid", "gridTemplateColumns": "repeat(7, 1fr)",
-                               "gap": "4px", "marginTop": "4px", "flex": "1"}),
-    ], style={**_CARD, "borderTop": f"3px solid {CRIMSON}", "marginBottom": "10px",
-              "display": "flex", "flexDirection": "column"})
 
 
 def _arm_trend(player_id, d: date) -> html.Div:
@@ -458,34 +464,37 @@ def _build_form(player_id) -> html.Details:
 
 
 def panels(player_id, *, is_coach: bool) -> list:
-    """The Day Plan and Calendar tabs plus the stores they share. Callbacks
-    redraw both from the stores; the first paint is drawn here directly."""
+    """The Week Plan tab plus the stores it shares with its callbacks, which
+    redraw it from the stores; the first paint is drawn here directly, with
+    today's checklist open."""
     from app.dashboards.splash_report.layout import tab_panel
     today = date.today().isoformat()
     window = default_window(player_id)
     calendar = html.Div([
         html.Div([
-            html.Span("PROGRAM CALENDAR", style={"fontFamily": _TEKO, "fontSize": "30px",
-                                                 "color": CRIMSON}),
+            html.Span("WEEK PLAN", style={"fontFamily": _TEKO, "fontSize": "30px",
+                                          "color": CRIMSON}),
             html.Div([_btn("← Prev month", "prog-prev-weeks", BLUE),
                       _btn("Today", "prog-today", BLUE),
                       _btn("Next month →", "prog-next-weeks", BLUE)],
                      style={"display": "flex", "gap": "6px"}),
         ], style={"display": "flex", "justifyContent": "space-between", "alignItems": "center",
                   "flexWrap": "wrap", "gap": "8px", "marginBottom": "8px"}),
-        html.Div(calendar_view(player_id, window, today), id="prog-calendar"),
-        html.Div("Tap a day to open its checklist on the Day Plan tab.",
-                 style={"marginTop": "6px", "fontSize": "14px", "fontWeight": "bold"}),
+        html.Div(calendar_view(player_id, window, today, open_day=True, is_coach=is_coach),
+                 id="prog-calendar"),
     ], style=_CARD)
     return [
         dcc.Store(id="prog-selected", data=today),
+        dcc.Store(id="prog-open", data=True),
         dcc.Store(id="prog-window", data=window),
         dcc.Store(id="prog-refresh", data=0),
         html.Div(id="prog-status", style={"color": CRIMSON, "fontWeight": "bold",
                                           "textAlign": "center", "minHeight": "20px"}),
-        tab_panel("dayplan", html.Div([
-            html.Div(day_view(player_id, today, is_coach=is_coach), id="prog-day"),
-            _template_editor(player_id) if is_coach else None,
+        tab_panel("calendar", html.Div([
+            html.Div(arm_panel(player_id, today), id="prog-arm"),
+            _build_form(player_id) if is_coach else None,
+            calendar,
+            html.Div(_template_editor(player_id), style={"marginTop": "10px"})
+            if is_coach else None,
         ], className="paw-day-col")),
-        tab_panel("calendar", [_build_form(player_id) if is_coach else None, calendar]),
     ]

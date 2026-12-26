@@ -2,7 +2,7 @@
 (rebuilt 2026-12-11 from Sean's Program Calendar and Workday Checklist mockups).
 
 Each pitcher has their own program: a run of planned days, each with a day type
-(a template like "Moderate" or "WB Velo") plus that day's sprint/lift work.
+(a template like "Moderate" or "High") plus that day's sprint/lift work.
 Coaches lay down weeks with the A/B pattern (`build_program`), as many as they
 like, then change any single day. A template is a checklist of items; the
 team's version applies to everyone unless a coach saved a version just for
@@ -22,7 +22,7 @@ from datetime import date, datetime, timedelta, timezone
 from app.extensions import db
 
 KINDS = ("velo", "moderate", "recovery", "off")
-KIND_LABELS = {"velo": "Velo day", "moderate": "Moderate", "recovery": "Recovery", "off": "Off"}
+KIND_LABELS = {"velo": "High", "moderate": "Moderate", "recovery": "Recovery", "off": "Off"}
 # The mockup's day colors. Velo is the brand crimson.
 # 2026-12-22 coaches: yellow = Moderate, green = High, red = Recovery.
 KIND_COLORS = {"velo": "#3E9B5B", "moderate": "#D9A520", "recovery": "#9A0021", "off": "#8A8A8A"}
@@ -68,6 +68,12 @@ DEFAULT_TEMPLATES: dict[str, dict] = {
         _HOLD_RUNNERS,
         _POST_THROW,
     ]},
+    "High": {"kind": "velo", "items": _simple("Throw", [
+        "Dynamic Warm Up", "Soft Tissue Prep", "Armored Heat Pre", "Crossover Activation",
+        "Feet Set Plyo's", "Catch Play (Desired Distance)", "Feet Moving Plyo's",
+        "Velo work (water bag or plyo)", "Crossover Recovery Eccentric", "Gas Station"])},
+    # The two velo-specific High days stay pickable for a single day
+    # (2026-12-26, Brad: keep the activity options until Sean confirms).
     "WB Velo": {"kind": "velo", "items": _simple("Throw", [
         "Dynamic Warm Up", "Soft Tissue Prep", "Armored Heat Pre", "Crossover Activation",
         "Feet Set Plyo's", "Catch Play (Desired Distance)", "Feet Moving Plyo's",
@@ -93,10 +99,10 @@ SPRINT_TEST = "Sprint test"
 # B weeks one, Sunday always off. Tuesday of an A week is a sprint test every
 # fourth week (weeks 1, 5, 9...), sprint & plyo otherwise.
 WEEK_PATTERNS: dict[str, list[tuple[str, list[str]]]] = {
-    "A": [("Moderate", []), ("WB Velo", [SPRINT_PLYO, LIFT_A]), ("Recovery", []),
-          ("Moderate", [LIFT_B]), ("Plyo Velo", [SPRINT_PLYO, LIFT_C]), ("Recovery", []),
+    "A": [("Moderate", []), ("High", [SPRINT_PLYO, LIFT_A]), ("Recovery", []),
+          ("Moderate", [LIFT_B]), ("High", [SPRINT_PLYO, LIFT_C]), ("Recovery", []),
           ("Off", [])],
-    "B": [("Moderate", [SPRINT_PLYO, LIFT_B]), ("Recovery", []), ("WB Velo", [SPRINT_PLYO, LIFT_A]),
+    "B": [("Moderate", [SPRINT_PLYO, LIFT_B]), ("Recovery", []), ("High", [SPRINT_PLYO, LIFT_A]),
           ("Recovery", []), ("Moderate", [SPRINT_PLYO, LIFT_C]), ("Recovery", []), ("Off", [])],
 }
 
