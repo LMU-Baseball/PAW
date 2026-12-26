@@ -53,7 +53,8 @@ def test_who_can_fill_in_a_checklist(server):
 
 def test_coach_gets_build_and_day_type_tools_pitcher_does_not(server):
     coach = str(_as(server, "coach@lmu.edu", lambda: html.Div(program.panels(PID, is_coach=True))))
-    assert "prog-tpl-items" in coach and "prog-build" in coach and "prog-day-save" in coach
+    assert "prog-tpl-items" in coach and "prog-build" in coach
+    assert "prog-day-save" not in coach and "Edit this day" not in coach  # 2026-12-22 coaches
     pitcher = str(_as(server, "p@lmu.edu", lambda: html.Div(program.panels(PID, is_coach=False))))
     assert "prog-tpl-items" not in pitcher and "prog-build" not in pitcher and "prog-day-save" not in pitcher
     assert "prog-calendar" in pitcher and f"{date.today():%B %Y}" in pitcher
@@ -107,10 +108,9 @@ def test_other_pitchers_see_a_read_only_checklist(server):
     assert all(b.disabled for b in boxes(other_arm))
 
 
-def test_nothing_planned_day(server):
+def test_nothing_planned_day_opens_nothing_even_for_coaches(server):
     later = (date.today() + timedelta(weeks=20)).isoformat()
-    out = str(_as(server, "coach@lmu.edu", lambda: program.day_view(PID, later, is_coach=True)))
-    assert "Nothing planned for this day." in out and "prog-day-save" in out
+    assert _as(server, "coach@lmu.edu", lambda: program.day_view(PID, later, is_coach=True)) is None
 
 
 def _client(server, email):
@@ -178,7 +178,7 @@ def test_week_plan_drops_the_checklist_under_the_tapped_week(server):
     assert "ARM FEEL" in page and "How does your arm feel?" in page
 
 
-def test_off_days_and_empty_days_have_no_checklist_for_pitchers(server):
+def test_off_days_and_empty_days_have_no_checklist(server):
     later = (date.today() + timedelta(weeks=20)).isoformat()
     assert _as(server, "p@lmu.edu", lambda: program.day_view(PID, later, is_coach=False)) is None
     with server.app_context():
@@ -187,8 +187,7 @@ def test_off_days_and_empty_days_have_no_checklist_for_pitchers(server):
                                                   ).items()
                    if P.get_template(d["template"], PID)["kind"] == "off")
     assert _as(server, "p@lmu.edu", lambda: program.day_view(PID, off, is_coach=False)) is None
-    coach = str(_as(server, "coach@lmu.edu", lambda: program.day_view(PID, off, is_coach=True)))
-    assert "Off day." in coach and "prog-day-save" in coach
+    assert _as(server, "coach@lmu.edu", lambda: program.day_view(PID, off, is_coach=True)) is None
 
 
 def _nav(client, cell_day, selected, is_open):

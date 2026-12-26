@@ -1081,10 +1081,11 @@ def render_from_data(data: dict, *, editable: bool, is_coach: bool = False,
             # The cards show every number; the grid is only for typing them in.
             engine_card(data["engine"], editable=editable) if editable else None,
         ]),
+        # 2026-12-22 coaches: the engine numbers already sit on Build the
+        # Engine, so Gas Station is just the exercises and their videos.
         tab_panel("gas", lambda: html.Div([
             gas_station_card(data["gas"], videos.get("Gas Station", []), editable=editable),
-            engine_flags_card(data["engine"]),
-        ], className="paw-gas-row")),
+        ], className="paw-gas-row", style={"gridTemplateColumns": "minmax(0, 1fr)"})),
         tab_panel("drills", lambda: html.Div(
             training_boxes_column(plan, editable=editable, is_coach=is_coach,
                                   drill_options=data.get("drill_options", []), videos=videos,
@@ -1092,47 +1093,6 @@ def render_from_data(data: dict, *, editable: bool, is_coach: bool = False,
                                   ).children,
             className="paw-chart-grid", style=two_col)),
     ])
-
-
-_FLAG_ORDER = {"red": 0, "yellow": 1, "ok": 2, None: 3}
-_FLAG_WORD = {"red": "Needs work", "yellow": "Getting there", "ok": "On target",
-              None: "No target yet"}
-
-
-def engine_flags_card(engine_records: list) -> html.Div:
-    """Beside the Gas Station: the Strength/ROM numbers its exercises are
-    meant to fix, worst first."""
-    rows = sorted((r for r in engine_records or [] if r.get("now_value") is not None),
-                  key=lambda r: (_FLAG_ORDER.get(r.get("flag"), 3),
-                                 SR.ENGINE_METRIC_KEYS.index(r["metric_key"])))
-    if not rows:
-        body = html.Div("No Strength/ROM tests saved yet.",
-                        style={"color": "#888", "fontStyle": "italic"})
-    else:
-        def line(r):
-            unit = "°" if r["metric_key"] in SR.ROM_METRICS else " lb"
-            target = (SR.ENGINE_THRESHOLDS.get(r["metric_key"]) or {}).get("green")
-            color = body_visual._FLAG_COLOR.get(r.get("flag"), body_visual._FLAG_COLOR[None])
-            return html.Div([
-                html.Span(style={"width": "12px", "height": "12px", "borderRadius": "50%",
-                                 "background": color, "flex": "none"}),
-                html.Div([html.Div(SR.ENGINE_METRIC_LABELS[r["metric_key"]],
-                                   style={"fontWeight": "bold"}),
-                          html.Div(_FLAG_WORD.get(r.get("flag")),
-                                   style={"fontSize": "12px", "color": "#666"})],
-                         style={"flex": "1"}),
-                html.Div([html.Div(f"{r['now_value']:g}{unit}", style={"fontWeight": "bold",
-                                                                      "fontSize": "18px"}),
-                          html.Div("" if target is None else f"target {target:g}{unit}",
-                                   style={"fontSize": "12px", "color": "#666"})],
-                         style={"textAlign": "right"}),
-            ], style={"display": "flex", "alignItems": "center", "gap": "10px",
-                      "padding": "7px 0", "borderBottom": "1px solid #eee"})
-        body = html.Div([line(r) for r in rows])
-    return _card("What the Numbers Flag", html.Div([
-        html.Div("From Build the Engine. Point the exercises at the red and yellow ones.",
-                 style={"fontSize": "12px", "color": "#666", "margin": "2px 0 6px"}),
-        body]))
 
 
 def _goal_progress(goal: str, scripts: list, pen: list) -> str:

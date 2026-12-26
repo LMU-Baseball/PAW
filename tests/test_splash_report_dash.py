@@ -1151,7 +1151,7 @@ def test_player_card_carries_vision_goals_and_goal_progress():
     assert "splash-vision" in edit and "splash-goals" in edit
 
 
-def test_engine_tab_has_a_trend_card_per_metric_and_gas_lists_flags_worst_first():
+def test_engine_tab_has_a_trend_card_per_metric_and_gas_has_no_flags_panel():
     from app.dashboards.splash_report import layout
     data = _minimal_render_data("", "")
     for r in data["engine"]:
@@ -1161,8 +1161,12 @@ def test_engine_tab_has_a_trend_card_per_metric_and_gas_lists_flags_worst_first(
     data["engine_history"] = [{"metric_key": "IR", "date": "2026-09-01", "value": 1.0}]
     out = str(layout.render_from_data(data, editable=False, is_coach=False))
     assert out.count("paw-engine-card'") == len(SR.ENGINE_METRIC_KEYS)
-    flags = str(layout.engine_flags_card(data["engine"]))
-    assert flags.index("Needs work") < flags.index("On target")
+    import json
+    import plotly
+    gas = json.dumps(layout.render_from_data(data, editable=False, is_coach=False, tab="gas"),
+                     cls=plotly.utils.PlotlyJSONEncoder)
+    assert "paw-tab-gas" in gas and "What the Numbers Flag" not in gas
+    assert not hasattr(layout, "engine_flags_card")
 
 
 def test_new_cycle_shows_the_last_plan_but_not_its_pen_results():
@@ -1228,3 +1232,53 @@ def test_carried_scripts_keep_pitches_but_not_results():
     assert s.loc[0, "goal"] == "FB command" and s.loc[0, "pitch_design_result"] == ""
     assert r[1].loc[0, "pitch_type"] == "FB" and r[1].loc[0, "result"] == ""
     assert rows[1].loc[0, "result"] == "Strike"
+
+
+def _six_scripts(tag):
+    fields = [{"script_number": n, "goal": f"{tag} goal {n}", "measurable": "Strike %",
+               "script_type": "Pitch Design" if n == 1 else "Execution",
+               "pitch_design_result": f"{tag} result"} for n in range(1, 7)]
+    rows = {n: [{"row_num": 1, "pitch_type": "FB", "ball_info": "", "info": f"{tag} {n}",
+                 "result": "Strike"}] for n in range(1, 7)}
+    return fields, rows
+
+
+def test_six_scripts_carry_fall_to_winter_to_spring_without_results():
+    """The 12-22 ask: a new seasonal plan opens with all six of the last plan's
+    scripts to edit, never last plan's results. A Winter typed in by hand
+    (Robbie, 12-22) is left alone and is what Spring then starts from."""
+    from app.dashboards.splash_report import layout
+    pid, season = -999107, "2099/2100"
+    try:
+        fields, rows = _six_scripts("Fall")
+        SR.save_all(pid, season, "Fall", script_fields={f["script_number"]: f for f in fields},
+                    script_pitch_rows=rows, updated_by=1)
+        winter = layout.load_data(pid, season, "Winter")
+        assert winter["carried_from"] == "Fall 2099-00"
+        assert [s["goal"] for s in winter["scripts"]] == [f"Fall goal {n}" for n in range(1, 7)]
+        assert all(not s["pitch_design_result"] for s in winter["scripts"])
+        assert all(r["info"] == f"Fall {n}" and not r["result"]
+                   for n in range(1, 7) for r in winter["script_rows"][str(n)][:1])
+
+        # Robbie's case: Winter saved by hand. It stays as typed...
+        w_fields, w_rows = _six_scripts("Winter")
+        SR.save_all(pid, season, "Winter", script_fields={f["script_number"]: f for f in w_fields},
+                    script_pitch_rows=w_rows, updated_by=1)
+        again = layout.load_data(pid, season, "Winter")
+        assert [s["goal"] for s in again["scripts"]] == [f"Winter goal {n}" for n in range(1, 7)]
+        assert again["script_rows"]["1"][0]["result"] == "Strike"
+        # ...and Spring opens on Winter's six, results blank.
+        spring = layout.load_data(pid, season, "Spring")
+        assert [s["goal"] for s in spring["scripts"]] == [f"Winter goal {n}" for n in range(1, 7)]
+        assert all(not s["pitch_design_result"] for s in spring["scripts"])
+        assert spring["script_rows"]["3"][0]["info"] == "Winter 3"
+        assert not spring["script_rows"]["3"][0]["result"]
+        assert spring["pen"] == []
+        # Nothing is written to Spring until a coach presses Save.
+        assert (season, "Spring") not in SR.list_plans(pid)
+    finally:
+        from sqlalchemy import text
+        from app.db import get_engine
+        with get_engine().begin() as conn:
+            for t in (SR.SCRIPTS_TABLE, SR.SCRIPT_ROWS_TABLE):
+                conn.execute(text(f"DELETE FROM {t} WHERE player_id = :p"), {"p": pid})

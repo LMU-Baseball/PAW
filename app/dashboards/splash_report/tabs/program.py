@@ -226,33 +226,10 @@ def arm_panel(player_id, iso: str) -> html.Div:
                     className="paw-arm-panel")
 
 
-def _day_editor(player_id, iso: str, plan: dict | None) -> html.Div:
-    names = P.template_names(player_id)
-    return html.Details([
-        html.Summary("Edit this day", style={"fontWeight": "bold", "color": CRIMSON,
-                                             "cursor": "pointer"}),
-        html.Div([
-            html.Label("Day type", style=_LABEL),
-            dcc.Dropdown(id="prog-day-template", options=[{"label": n, "value": n} for n in names],
-                         value=plan["template"] if plan else None, clearable=False,
-                         placeholder="Pick a day type"),
-            html.Label("Sprint / lift work (one per line)", style={**_LABEL, "marginTop": "8px"}),
-            dcc.Textarea(id="prog-day-work", value="\n".join(plan["work"]) if plan else "",
-                         style={"width": "100%", "height": "60px"}),
-            html.Label("Coach note", style={**_LABEL, "marginTop": "8px"}),
-            dcc.Input(id="prog-day-note", value=plan["note"] if plan else "", type="text",
-                      style={"width": "100%"}),
-            html.Div([_btn("Save day", "prog-day-save", CRIMSON),
-                      _btn("Clear day", "prog-day-clear", BLUE)],
-                     style={"display": "flex", "gap": "8px", "marginTop": "10px"}),
-        ], style={"marginTop": "8px"}),
-    ], open=plan is None, style={**_CARD, "marginTop": "10px"})
-
-
 def day_view(player_id, iso: str, *, is_coach: bool):
     """The checklist that drops open under a tapped day: the day's type,
     what was thrown, and its boxes. An Off day (or nothing planned) has no
-    checklist, so pitchers get nothing; coaches still get Edit this day."""
+    checklist, so it opens nothing unless something was thrown that day."""
     if player_id is None:
         return None
     d = date.fromisoformat(iso)
@@ -281,7 +258,7 @@ def day_view(player_id, iso: str, *, is_coach: bool):
     if thrown:
         parts.append(_thrown_card(thrown))
     if plan is None or plan["kind"] == "off":
-        if not is_coach and not thrown:
+        if not thrown:
             return None
         parts.append(html.Div("Off day." if plan else "Nothing planned for this day.",
                               style={"padding": "6px 0", "fontWeight": "bold"}))
@@ -315,8 +292,6 @@ def day_view(player_id, iso: str, *, is_coach: bool):
                                 "alignItems": "center"}),
                 *[_item_row(it, log["checks"], enabled) for it in items],
             ], style={**_CARD, "borderTop": f"3px solid {CRIMSON}", "marginBottom": "10px"}))
-    if is_coach:
-        parts.append(_day_editor(player_id, iso, plan))
     return html.Div(parts, style={"background": "#f6f6f6", "border": f"2px solid {CRIMSON}",
                                   "borderRadius": "8px", "padding": "10px 12px",
                                   "margin": "2px 0 6px"})
