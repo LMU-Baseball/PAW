@@ -22,7 +22,9 @@ def postgame_report(pitcher_id, game_id):
     with Download PDF under it (and every pitcher's PDFs for coaches)."""
     if pitcher_id is None:
         return report_view.empty("Select a pitcher.")
-    if game_id in (None, dr.ALL_IN_RANGE):
+    if game_id is None:
+        return report_view.empty("No outings in this date range.")
+    if game_id == dr.ALL_IN_RANGE:
         return report_view.empty("Pick one outing to see its postgame report.")
     page, pdf = report_view.postgame_urls(game_id, pitcher_id)
     extra = None

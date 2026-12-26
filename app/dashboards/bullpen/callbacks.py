@@ -21,7 +21,9 @@ def bullpen_report(pitcher_id, session_date):
     PDF under it (2026-12-22 coaches: replaces Session Detail)."""
     if pitcher_id is None:
         return report_view.empty("Select a pitcher.")
-    if not session_date or session_date == selectors.ALL_SESSIONS:
+    if not session_date:
+        return report_view.empty("No bullpen sessions in this date range.")
+    if session_date == selectors.ALL_SESSIONS:
         return report_view.empty("Pick one session to see its bullpen report.")
     return report_view.report_view(*report_view.bullpen_urls(pitcher_id, session_date))
 

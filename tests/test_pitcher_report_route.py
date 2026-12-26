@@ -163,5 +163,7 @@ def test_game_center_and_bullpen_open_on_the_report_with_downloads(app_ctx):
         bp = str(bp_cb.bullpen_report(1, "2026-12-01"))
         assert "/reports/bullpen/1/2026-12-01.html" in bp and "Download PDF" in bp
         assert "Pick one session" in str(bp_cb.bullpen_report(1, selectors.ALL_SESSIONS))
+        assert "No outings in this date range" in str(pit_cb.postgame_report(1, None))
+        assert "No bullpen sessions" in str(bp_cb.bullpen_report(1, None))
         login_user(User.query.filter_by(email="p@lmu.edu").one())
         assert "all.zip" not in str(pit_cb.postgame_report(1, "g1"))
