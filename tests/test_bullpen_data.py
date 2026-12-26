@@ -40,9 +40,9 @@ def test_lmu_bullpen_pitchers_groups_duplicate_ids_into_one_row_per_name():
     assert len(morenos) == 1
     geises = p[p["pitcher"] == "Geis, Jake"]
     assert len(geises) == 1
-    # the combined session count for the merged row is the two ids' sum
-    # (32 under GEIS + 13 under GEIS_OTHER_ID).
-    assert int(geises.iloc[0]["sessions"]) == 45
+    # the merged row counts both ids' sessions (32 under GEIS + 13 under
+    # GEIS_OTHER_ID when written; live data only grows).
+    assert int(geises.iloc[0]["sessions"]) >= 45
 
 
 def test_pitcher_ids_for_expands_to_every_id_sharing_a_name():
@@ -61,7 +61,7 @@ def test_sessions_for_combines_every_id_sharing_a_name():
     dates_a = set(B.sessions_for(MORENO_A)["date"])
     dates_b = set(B.sessions_for(MORENO_B)["date"])
     assert dates_a == dates_b  # both ids resolve to the identical combined set
-    assert len(dates_a) == 12  # 5 sessions under MORENO_A + 7 under MORENO_B
+    assert len(dates_a) >= 12  # 5 under MORENO_A + 7 under MORENO_B when written
 
 
 def test_sessions_and_pitches_for_geis():

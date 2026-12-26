@@ -14,8 +14,8 @@ def test_note_card_in_left_column_not_main(module):
     assert f'note_card("{module}")' in src
     # left column widened for the note textarea
     assert '"260px"' in src
-    # the main content column still exists...
-    assert "[selector_row, tabs" in src
-    # ...but the note card now sits BEFORE it (i.e. in the left column), not
-    # inside the [selector_row, tabs, note_card, tab-content] main column.
-    assert src.index("note_card") < src.index("[selector_row, tabs")
+    # ...in the sidebar column, which comes before the content column whose
+    # children (tab-content) are replaced on selection change.
+    sidebar = src.index('className="paw-dash-sidebar"')
+    content = src.index('className="paw-dash-content"')
+    assert src.index(f'note_card("{module}")') < sidebar < content

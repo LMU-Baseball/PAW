@@ -58,7 +58,7 @@ def test_season_pitches_cached_and_copied(monkeypatch):
 def test_bip_points_list_arg_cache_key(monkeypatch):
     cache.clear_all()
     games = HC.games_for_batter(WADAS)
-    gids = [int(g) for g in games["game_id"][:2]]
+    gids = list(games["game_id"][:2])
     calls = _query_spy(monkeypatch, HC)
     HC.bip_points(WADAS, gids)
     n1 = len(calls)

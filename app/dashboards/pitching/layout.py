@@ -305,7 +305,7 @@ def serve_layout() -> html.Div:
         dcc.Tab(label="Outing Video", value="pitchlevel"),
         dcc.Tab(label="Count Performance", value="counts"),
         dcc.Tab(label="Zone Frequency", value="heatmaps"),
-    ])
+    ], mobile_breakpoint=0, className="paw-tabs-row paw-tabs-3col")
 
     return html.Div([
         dcc.Store(id="selection", data={"pitcher_id": default_pitcher,

@@ -180,7 +180,7 @@ def serve_layout() -> html.Div:
         dcc.Tab(label="Static Framing", value="static"),
         dcc.Tab(label="Caught Stealing", value="caught"),
         dcc.Tab(label="Outing Video", value="pitchlevel"),
-    ])
+    ], mobile_breakpoint=0, className="paw-tabs-row paw-tabs-2col")
 
     return html.Div([
         dcc.Store(id="selection", data={"catcher_id": default_catcher,

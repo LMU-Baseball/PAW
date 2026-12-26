@@ -108,7 +108,7 @@ def test_leaderboard_clamps_bullpen_velo_outlier():
     cache.clear_all()
     lb = V.leaderboard(seasons.current_season())
     row = lb[lb["pitcher_name"].str.contains("Behrens", case=False, na=False)]
-    if not row.empty and row.iloc[0]["season_max"] is not None:
+    if not row.empty and pd.notna(row.iloc[0]["season_max"]):
         assert float(row.iloc[0]["season_max"]) < 97.0
 
 

@@ -34,7 +34,7 @@ VETERAN = 801956  # "Danos, Luca"
 
 def _first_game(bid):
     g = hitting_caps.games_for_batter(bid)
-    return int(g.iloc[0]["game_id"])
+    return str(g.iloc[0]["game_id"])
 
 
 # NOTE: these were originally *_matches_warehouse parity tests comparing
@@ -306,8 +306,8 @@ def test_lmu_hitters_full_season_bounds_explicit_still_includes_placeholders(mon
 def _first_bip_game(bid):
     """First game (by games_for_batter order) with >=1 ball in play."""
     for gid in hitting_caps.games_for_batter(bid)["game_id"]:
-        if not hitting_caps.bip_points(bid, int(gid)).empty:
-            return int(gid)
+        if not hitting_caps.bip_points(bid, str(gid)).empty:
+            return str(gid)
     raise AssertionError("no BIP game found for WADAS fixture")
 
 

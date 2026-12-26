@@ -61,7 +61,7 @@ def test_serve_layout_shows_edit_save_for_coach(server):
     assert "splash-manage-videos-toggle" in drills
     assert "splash-video-modal" in s  # the shared popup renders for everyone
     # Tabs stay in a row on phones (dcc.Tabs stacks them below 800px by default).
-    assert "mobile_breakpoint=0" in s and "paw-bluff-tabs" in s
+    assert "mobile_breakpoint=0" in s and "paw-tabs-3col" in s
 
 
 def test_serve_layout_hides_edit_save_for_player(server):

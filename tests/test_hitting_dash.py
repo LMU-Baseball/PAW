@@ -31,7 +31,7 @@ def real_batter():
 @pytest.fixture(scope="module")
 def game_df(real_batter):
     games = hitting_caps.games_for_batter(real_batter)
-    gid = int(games.iloc[0]["game_id"])
+    gid = str(games.iloc[0]["game_id"])
     return hitting_caps.game_pitches(gid, real_batter)
 
 

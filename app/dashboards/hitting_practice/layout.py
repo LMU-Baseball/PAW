@@ -205,7 +205,7 @@ def serve_layout() -> html.Div:
         dcc.Tab(label="Swing Frequency", value="swing"),
         dcc.Tab(label="Batted Ball", value="batted"),
         dcc.Tab(label="Session Tables", value="sessions"),
-    ])
+    ], mobile_breakpoint=0, className="paw-tabs-row paw-tabs-2col")
 
     return html.Div([
         dcc.Store(id="prac-filters", data={

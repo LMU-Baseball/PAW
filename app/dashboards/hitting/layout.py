@@ -181,7 +181,7 @@ def serve_layout() -> html.Div:
         dcc.Tab(label="Balls in Play", value="bip"),
         dcc.Tab(label="Last 27 PA", value="last27"),
         dcc.Tab(label="Dev Plan", value="devplan"),
-    ])
+    ], mobile_breakpoint=0, className="paw-tabs-row paw-tabs-3col")
 
     return html.Div([
         dcc.Store(id="selection", data={"batter_id": default_batter,

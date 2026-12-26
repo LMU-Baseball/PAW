@@ -848,3 +848,11 @@ def test_slaa_location_figure_plots_on_real_feet_not_cell_indices():
     ys = list(fig.data[0].y)
     assert max(xs) <= 1.3 and min(xs) >= -1.3, f"x coords look like indices, not feet: {xs}"
     assert max(ys) <= 4.0 and min(ys) >= 1.0, f"y coords look like indices, not feet: {ys}"
+
+
+def test_games_for_catcher_skips_dateless_rows(real_catcher):
+    """A few GAMES rows (11-19 intrasquad) have no Date; they must not add a
+    dateless copy of that game to the game list."""
+    from app.data import catching_caps
+    g = catching_caps.games_for_catcher(real_catcher)
+    assert g["game_date"].notna().all()

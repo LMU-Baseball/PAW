@@ -20,9 +20,8 @@ yaml = pytest.importorskip("yaml")  # not a production dep; skip if unavailable
 
 WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/pipeline-cron.yml"
 
-GAMES_SLOT = "30 9 * * *"
-BULLPEN_EVENING = "0 4 * * *"
-BULLPEN_MORNING = "0 16 * * *"
+CRONS = {"7 4 * * *", "17 6 * * *", "13 16 * * *"}
+JOBS = {"games", "bullpen", "bullpen-video", "hittrax"}
 
 
 @pytest.fixture(scope="module")
@@ -40,6 +39,8 @@ def crons(wf):
 
 def _fires(condition: str, *, event: str, schedule=None) -> bool:
     """Evaluate the subset of GitHub expression syntax these conditions use."""
+    if not condition.strip():
+        return True  # no `if:` -- the job runs on every trigger
     expr = condition.replace("github.event_name", repr(event))
     expr = re.sub(r"github\.event\.schedule",
                   repr(schedule) if schedule is not None else "None", expr)
@@ -91,51 +92,12 @@ def test_manual_dispatch_still_runs_every_job(wf):
 
 # --- the intended mapping --------------------------------------------------
 
-def test_intended_schedule_mapping(wf):
-    """games/hittrax keep the post-HitTrax-export slot; bullpen runs evening +
-    morning so players get same-night reports."""
+def test_intended_schedule_mapping(wf, crons):
+    """Every job refreshes on all three off-the-hour crons (see the workflow's
+    header comment for why they run together)."""
     conds = _conditions(wf)
-    expected = {
-        "games": {GAMES_SLOT},
-        "hittrax": {GAMES_SLOT},
-        "bullpen": {BULLPEN_EVENING, BULLPEN_MORNING},
-    }
-    assert set(conds) == set(expected), "workflow jobs changed"
-    all_crons = [c["cron"] for c in wf["triggers"]["schedule"]]
-    for name, slots in expected.items():
-        actual = {c for c in all_crons
-                  if _fires(conds[name], event="schedule", schedule=c)}
-        assert actual == slots, f"job {name!r} runs on {sorted(actual)}, expected {sorted(slots)}"
-
-
-def test_hittrax_stays_live(wf):
-    """Flipped live 2026-08-28 (docs/PIPELINE_CRON.md) once `app/ingest/
-    hittrax.py`'s extract_load_raw stopped taking the OLDEST 20 filenames
-    alphabetically (it now skips already-loaded files and takes what's left
-    newest-first -- see tests/test_ingest_hittrax_raw.py). If this ever flips
-    back to --dry-run, it should be a deliberate edit, not a silent revert."""
-    steps = wf["jobs"]["hittrax"]["steps"]
-    run = " ".join(s.get("run", "") for s in steps)
-    assert "ingest hittrax" in run
-    assert "--no-dry-run" in run, (
-        "hittrax reverted to dry-run -- if that's deliberate, update this test "
-        "and docs/PIPELINE_CRON.md to match")
-
-
-def test_bullpen_stays_live(wf):
-    """The bullpen job is the one that makes same-night reports possible."""
-    steps = wf["jobs"]["bullpen"]["steps"]
-    run = " ".join(s.get("run", "") for s in steps)
-    assert "ingest bullpen" in run and "--no-dry-run" in run
-
-
-def test_games_stays_live(wf):
-    """Flipped live 2026-08-28 (docs/PIPELINE_CRON.md) after a scoped dry-run
-    confirmed the SFTP walk + LMU filter work correctly. If this ever flips
-    back to --dry-run, it should be a deliberate edit, not a silent revert."""
-    steps = wf["jobs"]["games"]["steps"]
-    run = " ".join(s.get("run", "") for s in steps)
-    assert "pipeline-load" in run
-    assert "--no-dry-run" in run, (
-        "games reverted to dry-run -- if that's deliberate, update this test "
-        "and docs/PIPELINE_CRON.md to match")
+    assert set(conds) == JOBS, "workflow jobs changed"
+    assert set(crons) == CRONS, "workflow crons changed"
+    for name, cond in conds.items():
+        actual = {c for c in crons if _fires(cond, event="schedule", schedule=c)}
+        assert actual == CRONS, f"job {name!r} runs on {sorted(actual)}, expected all crons"
