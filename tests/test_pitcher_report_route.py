@@ -167,3 +167,13 @@ def test_game_center_and_bullpen_open_on_the_report_with_downloads(app_ctx):
         assert "No bullpen sessions" in str(bp_cb.bullpen_report(1, None))
         login_user(User.query.filter_by(email="p@lmu.edu").one())
         assert "all.zip" not in str(pit_cb.postgame_report(1, "g1"))
+
+
+def test_report_frame_is_marked_to_fit_the_screen():
+    from app.dashboards import report_view
+    from app.dashboards.shell import index_string
+    view = report_view.report_view("/r.html", "/r.pdf")
+    wrap = view.children[0]
+    assert wrap.className == "paw-report-fit" and "overflowX" not in wrap.style
+    assert wrap.to_plotly_json()["props"]["data-page-w"] == 768
+    assert ".paw-report-fit" in index_string() and "scale(" in index_string()

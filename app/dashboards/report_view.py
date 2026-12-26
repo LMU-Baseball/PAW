@@ -34,15 +34,19 @@ def _link(text: str, href: str, color: str) -> html.A:
 
 
 def report_view(page_url: str, pdf_url: str, *, extra: list | None = None) -> html.Div:
-    """The report page in a frame, then Download PDF (plus any `extra` links)."""
+    """The report page in a frame, then Download PDF (plus any `extra` links).
+    On a screen narrower than the page, shell.py's fit script scales the whole
+    frame down to the screen's width (2026-12-26, Brad: no sideways scroll)."""
     frame = html.Iframe(src=page_url, title="Report", className="paw-report-frame", style={
         "width": f"{_PAGE_W}px", "height": f"{_PAGE_H}px", "border": "1px solid #ddd",
         "borderRadius": "6px", "background": "#fff", "display": "block",
-        "margin": "0 auto"})
+        "transformOrigin": "0 0"})
     buttons = [_link("Download PDF", pdf_url, CRIMSON)]
     buttons += [_link(text, href, BLUE) for text, href in extra or []]
     return html.Div([
-        html.Div(frame, style={"overflowX": "auto", "padding": "8px 0"}),
+        html.Div(frame, className="paw-report-fit", **{"data-page-w": _PAGE_W, "data-page-h": _PAGE_H},
+                 style={"width": "100%", "maxWidth": f"{_PAGE_W + 2}px", "margin": "8px auto",
+                        "overflow": "hidden"}),
         html.Div(buttons, style={"display": "flex", "gap": "10px", "justifyContent": "center",
                                  "flexWrap": "wrap", "padding": "10px 0 18px"}),
     ])
