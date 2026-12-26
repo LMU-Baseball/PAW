@@ -150,7 +150,14 @@ def calendar_view(player_id, window_start: str, selected: str, *, open_day: bool
                          + (" Use Build program above to lay one down." if
                             getattr(current_user, "is_coach", False) else ""),
                          style={"padding": "8px 0", "fontWeight": "bold", "color": CRIMSON})
-    return html.Div([title, empty, html.Div(grid, style={"overflowX": "auto"}), legend])
+    # The day-tap callback also listens to the open day's ‹ › ✕ buttons, and
+    # Dash skips a callback whose inputs aren't on the page, so with no day
+    # open (folded, an Off day) they stay here hidden or taps would do nothing.
+    hidden = None if drop is not None else html.Div(
+        [html.Button(id=i, n_clicks=0) for i in ("prog-prev-day", "prog-next-day",
+                                                 "prog-close-day")],
+        style={"display": "none"})
+    return html.Div([title, empty, html.Div(grid, style={"overflowX": "auto"}), legend, hidden])
 
 
 # ------------------------------- day checklist -----------------------------

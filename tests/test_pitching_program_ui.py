@@ -221,3 +221,18 @@ def test_tapping_a_day_opens_it_and_tapping_it_again_folds_it(server):
     r = _nav(c, day, day, True)
     assert r["response"]["prog-open"]["data"] is False
     assert "prog-selected" not in r["response"]
+
+
+def test_day_nav_buttons_stay_on_the_page_when_no_day_is_open(server):
+    """Dash skips the day-tap callback if any of its inputs is missing, so a
+    folded day (or an Off day with no dropdown) used to freeze the calendar."""
+    monday = P.monday_of(date.today()).isoformat()
+    ids = ("prog-prev-day", "prog-next-day", "prog-close-day")
+    for open_day in (True, False):
+        out = str(_as(server, "p@lmu.edu", lambda: program.calendar_view(
+            PID, monday, monday, open_day=open_day)))
+        assert all(out.count(f"id='{i}'") == 1 for i in ids), open_day
+    later = (date.today() + timedelta(weeks=20)).isoformat()
+    out = str(_as(server, "p@lmu.edu", lambda: program.calendar_view(
+        PID, later, later, open_day=True)))
+    assert all(out.count(f"id='{i}'") == 1 for i in ids)
