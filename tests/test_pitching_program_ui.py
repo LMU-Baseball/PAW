@@ -229,8 +229,8 @@ def test_day_nav_buttons_stay_on_the_page_when_no_day_is_open(server):
     monday = P.monday_of(date.today()).isoformat()
     ids = ("prog-prev-day", "prog-next-day", "prog-close-day")
     for open_day in (True, False):
-        out = str(_as(server, "p@lmu.edu", lambda: program.calendar_view(
-            PID, monday, monday, open_day=open_day)))
+        out = str(_as(server, "p@lmu.edu", lambda o=open_day: program.calendar_view(
+            PID, monday, monday, open_day=o)))
         assert all(out.count(f"id='{i}'") == 1 for i in ids), open_day
     later = (date.today() + timedelta(weeks=20)).isoformat()
     out = str(_as(server, "p@lmu.edu", lambda: program.calendar_view(
