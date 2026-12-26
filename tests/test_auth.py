@@ -523,7 +523,10 @@ def _recruit_client(app, monkeypatch):
 
 
 @pytest.mark.parametrize("path", ["/", "/pitching", "/hitting", "/catching",
-                                  "/dash/pitching/", "/dash/velo_board/", "/accounts"])
+                                  "/dash/pitching/", "/dash/velo_board/", "/accounts",
+                                  "/dash/bullpen/", "/dash/splash_report/",
+                                  "/reports/pitcher/g1/1.html",
+                                  "/reports/bullpen/1/2026-12-01.html"])
 def test_recruit_is_sent_to_the_forge_from_everything_else(app, monkeypatch, path):
     c = _recruit_client(app, monkeypatch)
     resp = c.get(path)

@@ -22,6 +22,8 @@ from app.auth.access import can_view_pitcher_report, can_view_bullpen
 from app.data import pitching_caps
 from app.data import bullpen as BULL
 from app.reports.pdf import ReportEngineError
+from app.reports import bullpen_report as _bullpen_report
+from app.reports import pitcher_postgame as _pitcher_postgame
 from app.reports.pitcher_postgame import ReportDataError, build_pitcher_postgame
 from app.reports.bullpen_report import build_bullpen_report
 
@@ -41,6 +43,24 @@ def _engine_unavailable(exc: ReportEngineError, what: str) -> Response:
     log.error("report engine unavailable building %s: %s", what, exc)
     return Response("\n\n".join([_ENGINE_DOWN, f"({exc})", ""]),
                     status=503, mimetype="text/plain")
+
+
+_NO_REPORT = ("<!DOCTYPE html><html><body style=\"font-family:Arial,sans-serif;"
+              "color:#555;padding:24px\">{}</body></html>")
+
+
+def _report_page(build, *args, empty: str) -> Response:
+    """The report as a web page, for Game Center and the Bullpen Dashboard to
+    show in place (2026-12-22 coaches: the report opens on the page, with a
+    PDF download under it). Only PAW's own pages may frame it."""
+    try:
+        body, status = build(*args), 200
+    except ReportDataError:
+        body, status = _NO_REPORT.format(empty), 404
+    resp = Response(body, status=status, mimetype="text/html")
+    resp.headers["X-Frame-Options"] = "SAMEORIGIN"
+    resp.headers["Content-Security-Policy-Report-Only"] = "frame-ancestors 'self'"
+    return resp
 
 
 def _safe(text: str) -> str:
@@ -107,6 +127,15 @@ def pitcher_pdf(game_id: str, pitcher_id: int):
         headers={"Content-Disposition":
                  f'attachment; filename="pitcher_{pitcher_id}_game_{game_id}.pdf"'},
     )
+
+
+@report_bp.route("/pitcher/<game_id>/<int:pitcher_id>.html")
+@login_required
+def pitcher_page(game_id: str, pitcher_id: int):
+    if not can_view_pitcher_report(current_user, pitcher_id):
+        abort(403)
+    return _report_page(_pitcher_postgame._build_html, game_id, pitcher_id,
+                        empty="No postgame report for this pitcher in this game.")
 
 
 @report_bp.route("/pitching/<game_id>/all.zip")
@@ -220,6 +249,15 @@ def bullpen_landing():
         selected=selected, sessions=sessions,
         data_max_date=BULL.bullpen_data_max_date(),
     )
+
+
+@report_bp.route("/bullpen/<int:pitcher_id>/<date>.html")
+@login_required
+def bullpen_page(pitcher_id: int, date: str):
+    if not can_view_bullpen(current_user, pitcher_id):
+        abort(403)
+    return _report_page(_bullpen_report._build_html, pitcher_id, date,
+                        empty="No bullpen report for this session.")
 
 
 @report_bp.route("/bullpen/<int:pitcher_id>/<date>.pdf")

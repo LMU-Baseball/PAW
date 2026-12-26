@@ -286,6 +286,30 @@ _INDEX_STRING = """<!DOCTYPE html>
 {%app_entry%}
 <footer>{%config%}{%scripts%}{%renderer%}</footer>
 <script>
+  /* A report frame keeps its printed page size (report_view.py); on a
+     narrower screen scale the whole frame to the screen's width instead of
+     scrolling it sideways. */
+  (function () {
+    function fit(w) {
+      var f = w.querySelector("iframe");
+      if (!f) return;
+      var pw = +w.dataset.pageW || 768, ph = +w.dataset.pageH || 960;
+      var s = Math.min(1, w.clientWidth / (pw + 2));
+      f.style.transform = s < 1 ? "scale(" + s + ")" : "";
+      w.style.height = Math.ceil((ph + 2) * s) + "px";
+    }
+    var ro = window.ResizeObserver ? new ResizeObserver(function (es) {
+      es.forEach(function (e) { fit(e.target); });
+    }) : null;
+    function scan() {
+      document.querySelectorAll(".paw-report-fit").forEach(function (w) {
+        if (!w.dataset.fitWatched) { w.dataset.fitWatched = "1"; if (ro) ro.observe(w); }
+        fit(w);
+      });
+    }
+    new MutationObserver(scan).observe(document.documentElement, {childList: true, subtree: true});
+    window.addEventListener("resize", scan);
+  })();
   document.addEventListener("click", function (e) {
     document.querySelectorAll("details.paw-menu[open]").forEach(function (d) {
       if (!d.contains(e.target)) d.removeAttribute("open");

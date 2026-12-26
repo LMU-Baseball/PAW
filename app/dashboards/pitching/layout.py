@@ -298,8 +298,8 @@ def serve_layout() -> html.Div:
     ], style={"display": "flex", "gap": "16px", "alignItems": "flex-end",
               "flexWrap": "wrap", "padding": "12px 16px", "backgroundColor": BANNER})
 
-    tabs = dcc.Tabs(id="tabs", value="breakdown", children=[
-        dcc.Tab(label="Personal Breakdown", value="breakdown"),
+    tabs = dcc.Tabs(id="tabs", value="report", children=[
+        dcc.Tab(label="Postgame Report", value="report"),
         dcc.Tab(label="Movement Profile", value="location"),
         dcc.Tab(label="Outing Trend", value="outings"),
         dcc.Tab(label="Outing Video", value="pitchlevel"),

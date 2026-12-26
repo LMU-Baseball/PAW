@@ -466,3 +466,15 @@ def test_pitching_preset_callback_writes_range(server):
     callbacks.register_callbacks(app)
     assert any("pit-daterange" in str(k) for k in app.callback_map)
     assert any("pit-date-preset" in str(v) for v in app.callback_map.values())
+
+
+def test_game_center_tabs_postgame_report_replaces_personal_breakdown():
+    import inspect
+    from app.dashboards.pitching import callbacks, layout
+    src = inspect.getsource(layout.serve_layout)
+    labels = ["Postgame Report", "Movement Profile", "Outing Trend", "Outing Video",
+              "Count Performance", "Zone Frequency"]
+    assert [src.index(f'label="{lbl}"') for lbl in labels] == sorted(
+        src.index(f'label="{lbl}"') for lbl in labels)
+    assert 'value="report"' in src and "Personal Breakdown" not in src
+    assert 'tab == "breakdown"' not in inspect.getsource(callbacks)

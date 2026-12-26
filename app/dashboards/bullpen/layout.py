@@ -104,15 +104,15 @@ def serve_layout() -> html.Div:
             dr.date_control("bp", anchor, min_date=WINDOW_MIN, max_date=cal_max, preset="season"),
         ]),
         html.Div([
-            html.Label("Session (detail)", style={"color": "white", "fontWeight": "bold"}),
+            html.Label("Session", style={"color": "white", "fontWeight": "bold"}),
             dcc.Dropdown(id="bp-session-dd", options=session_opts, value=default_session,
                          clearable=False, style={"minWidth": "220px"}),
         ]),
     ], style={"display": "flex", "gap": "16px", "alignItems": "flex-end",
               "flexWrap": "wrap", "padding": "12px 16px", "backgroundColor": BANNER})
 
-    tabs = dcc.Tabs(id="bp-tabs", value="session", children=[
-        dcc.Tab(label="Session Detail", value="session"),
+    tabs = dcc.Tabs(id="bp-tabs", value="report", children=[
+        dcc.Tab(label="Bullpen Report", value="report"),
         dcc.Tab(label="Development Trends", value="trends"),
         dcc.Tab(label="Video", value="video"),
         dcc.Tab(label="Overlay", value="overlay"),
