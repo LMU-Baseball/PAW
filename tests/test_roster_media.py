@@ -177,3 +177,104 @@ def test_bio_line(info_file):
     assert rm.bio_line(rm.player_info(806253)) == \
         "6'1\" · 190 lbs · B/T R/R · Austin, Texas (Westlake HS)"
     assert rm.bio_line(rm.player_info(None, "Nobody")) == ""
+
+
+# --------------------- December 2026 site redesign (Nuxt) ------------------
+
+def _nuxt_page():
+    """A tiny copy of the redesigned roster page's embedded data: values point
+    at other list entries by index, the way the real page does."""
+    data = [
+        {"roster": 1},                                         # 0
+        [2],                                                   # 1
+        {"id": 3, "player": 4, "jersey_number": 5, "jersey_number_label": 6,   # 2
+         "photo": 7, "player_position": 9, "class_level": 11, "height_feet": 13,
+         "height_inches": 14, "weight": 15, "profile_field_values": 16},
+        9442,                                                  # 3
+        {"full_name": 19, "slug": 20, "hometown": 21, "high_school": 22},       # 4
+        0, "0",                                                # 5, 6
+        {"url": 23, "srcset": 8},                              # 7
+        "https://x/rs:fit:480/a.jpg 480w, https://x/rs:fit:768/a.jpg 768w",     # 8
+        {"abbreviation": 10}, "INF/RHP",                       # 9, 10
+        {"abbreviation": 12}, "Jr.",                           # 11, 12
+        6, 2, 180,                                             # 13, 14, 15
+        [17], {"profile_field": 18, "value": 24}, {"name": "B/T"},             # 16-18
+        "Matt Moreno", "matt-moreno", "Azusa, Calif.", "South Hills HS",        # 19-22
+        "https://x/rs:fit:1980/a.jpg", "R/R",                  # 23, 24
+    ]
+    return f'<html><script type="application/json" id="__NUXT_DATA__">{json.dumps(data)}</script></html>'
+
+
+def test_scrape_reads_the_redesigned_roster_page():
+    from scripts import scrape_roster_media as s
+    cards = s.scrape_roster(_nuxt_page())
+    assert cards == [{
+        "name": "Matt Moreno", "jersey": "0", "photo_url": "https://x/rs:fit:480/a.jpg",
+        "slug": "matt-moreno", "position": "INF/RHP", "height": "6'2\"",
+        "weight": "180 lbs", "bats_throws": "R/R", "class_year": "Jr.",
+        "hometown": "Azusa, Calif.", "high_school": "South Hills HS"}]
+
+
+def test_photos_are_saved_into_paw_and_bad_downloads_left_blank(tmp_path):
+    from scripts import scrape_roster_media as s
+    import io
+
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (1200, 1500), "red").save(buf, "JPEG")
+    jpg = buf.getvalue()
+    cards = [{"name": "Matt Moreno", "slug": "matt-moreno", "photo_url": "https://x/a.jpg"},
+             {"name": "No Image", "slug": "no-image", "photo_url": "https://x/b.jpg"},
+             {"name": "Down", "slug": "down", "photo_url": "https://x/c.jpg"}]
+
+    def fetch(url):
+        if url.endswith("c.jpg"):
+            raise OSError("404")
+        return jpg if url.endswith("a.jpg") else b"<html>not found</html>"
+
+    assert s.save_photos(cards, fetch=fetch, photo_dir=str(tmp_path)) == 1
+    assert cards[0]["photo_url"] == "/static/roster/matt-moreno.jpg"
+    with Image.open(tmp_path / "matt-moreno.jpg") as saved:
+        assert saved.size == (480, 600)
+    assert cards[1]["photo_url"] == "" and cards[2]["photo_url"] == ""
+
+
+def test_merge_keeps_alumni_but_drops_their_dead_photo_links():
+    from scripts import scrape_roster_media as s
+    old = {"1": {"name": "Alum", "photo_url": "https://d2vhz6gv4pigvw.cloudfront.net/a.jpg"},
+           "2": {"name": "Saved", "photo_url": "/static/roster/saved.jpg"},
+           "roster:Gone": {"name": "Gone", "photo_url": "/static/roster/gone.jpg"}}
+    new = {"3": {"name": "New", "photo_url": "/static/roster/new.jpg"}}
+    merged = s.merge_media(old, new)
+    assert merged["1"]["photo_url"] == "" and merged["1"]["name"] == "Alum"
+    assert merged["2"]["photo_url"] == "/static/roster/saved.jpg"
+    assert "roster:Gone" not in merged and merged["3"] == new["3"]
+    assert old["1"]["photo_url"].startswith("https://")
+
+
+def test_reports_inline_a_saved_headshot_without_the_network():
+    from app.reports import dark_report as D
+    uri = D.photo_uri("/static/reports/lion.png")
+    assert uri.startswith("data:image/png;base64,")
+    assert D.photo_uri("/static/../config.py") == ""
+
+
+def test_past_seasons_fill_in_players_who_left_the_roster(monkeypatch):
+    from datetime import date
+    from scripts import scrape_roster_media as s
+    pages = {f"{s.ROSTER_URL}/season/2026": "2026", f"{s.ROSTER_URL}/season/2025": "2025"}
+    cards = {"2026": [{"name": "Tanner Warady", "photo_url": "https://x/t26.jpg"},
+                      {"name": "Still Here", "photo_url": "https://x/s26.jpg"}],
+             "2025": [{"name": "Tanner Warady", "photo_url": "https://x/t25.jpg"},
+                      {"name": "No Tracking", "photo_url": "https://x/n25.jpg"}]}
+
+    def fetch(url):
+        if url not in pages:
+            raise OSError("404")
+        return pages[url]
+
+    monkeypatch.setattr(s, "scrape_roster", lambda html: [dict(c) for c in cards[html]])
+    players = [(1, "Warady, Tanner", 50), (2, "Here, Still", 50)]
+    out = s.past_media(players, [{"name": "Still Here"}], fetch_html=fetch,
+                       today=date(2026, 12, 22))
+    assert out == {"1": {"name": "Tanner Warady", "photo_url": "https://x/t26.jpg"}}

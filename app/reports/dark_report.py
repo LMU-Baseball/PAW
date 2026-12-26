@@ -12,6 +12,8 @@ from pathlib import Path
 log = logging.getLogger(__name__)
 
 _STATIC = Path(__file__).resolve().parent / "static"
+_APP_STATIC = Path(__file__).resolve().parents[1] / "static"
+_MIME = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
 PAGE = {"width": "8in", "height": "10in",
         "margin": {"top": "0", "bottom": "0", "left": "0", "right": "0"}}
 _UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
@@ -60,6 +62,8 @@ def photo_uri(url: str) -> str:
         return ""
     if url in _photo_cache:
         return _photo_cache[url]
+    if url.startswith("/static/"):
+        return _local_photo_uri(url)
     try:
         req = urllib.request.Request(url, headers={"User-Agent": _UA})
         with urllib.request.urlopen(req, timeout=5) as resp:
@@ -69,6 +73,17 @@ def photo_uri(url: str) -> str:
     except Exception as exc:  # a missing headshot must never fail the report
         log.warning("report headshot fetch failed for %s: %s", url, exc)
         uri = ""
+    _photo_cache[url] = uri
+    return uri
+
+
+def _local_photo_uri(url: str) -> str:
+    """A headshot saved in app/static (scripts/scrape_roster_media.py)."""
+    path = (_APP_STATIC / url[len("/static/"):].split("?")[0]).resolve()
+    if _APP_STATIC.resolve() not in path.parents or not path.is_file():
+        return ""
+    mime = _MIME.get(path.suffix.lower(), "image/jpeg")
+    uri = f"data:{mime};base64,{base64.b64encode(path.read_bytes()).decode('ascii')}"
     _photo_cache[url] = uri
     return uri
 
