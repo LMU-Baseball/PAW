@@ -147,7 +147,8 @@ def test_tick_goes_through_the_page_only_for_the_owner(server):
 def test_every_section_is_its_own_tab_in_meeting_order(server):
     from app.dashboards.splash_report import layout
     assert [label for _, label in layout.TABS] == [
-        "Day Plan", "Calendar", "Bullpen Scripts", "Build the Engine", "Gas Station", "Drills"]
+        "Day Plan", "Week Plan", "Bullpen Scripts", "Build the Engine", "Gas Station",
+        "Drill Package"]
     page = str(_as(server, "coach@lmu.edu", layout.serve_layout))
     for key, _ in layout.TABS:
         assert f"paw-tab-panel paw-tab-{key}" in page

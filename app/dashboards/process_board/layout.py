@@ -196,7 +196,7 @@ def serve_layout() -> html.Div:
     board = PB.board(season, cycle)
     return html.Div([
         shell.header(back_href="/pitching", back_label="← Pitching"),
-        process_header(),
+        process_header("ON-FIELD PERFORMANCE", "Process Leaderboard"),
         html.Div(filters("process", PB, season, cycle, tables),
                  style={"borderBottom": f"2px solid {shell.CRIMSON}",
                         "backgroundColor": "rgba(255,255,255,0.55)"}),

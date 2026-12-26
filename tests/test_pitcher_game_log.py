@@ -118,4 +118,4 @@ def test_pitching_hub_has_game_log_card(server):
     client = server.test_client()
     client.post("/login", data={"email": "pglhub@lmu.edu", "password": "x"})
     body = client.get("/pitching").get_data(as_text=True)
-    assert "Game Log" in body and "/dash/pitcher-game-log/" in body
+    assert "Pitch Log" in body and "/dash/pitcher-game-log/" in body  # renamed 2026-12-22

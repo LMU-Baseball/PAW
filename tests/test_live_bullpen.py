@@ -77,7 +77,6 @@ def test_other_pens_are_untouched_by_a_save(engine):
 @pytest.mark.parametrize("row, msg", [
     (_pitch(velo="fast"), "velo must be a number"),
     (_pitch(velo=140), "looks off"),
-    (_pitch(pt="Gyro"), "pitch type must be one of"),
     (_pitch(result="Foul"), "ball/strike must be one of"),
     (_pitch(swinging="Maybe"), "swinging must be one of"),
 ])
@@ -256,10 +255,9 @@ def test_picking_a_script_fills_pitch_types_but_never_over_typed_work(monkeypatc
     blank = [{**LB.blank_row(), "pitch_no": i} for i in range(1, 17)]
     rows, prefill = callbacks.fill_from_script(4, PID, DAY, blank, [])
     assert seen["key"] == (PID, "2026/2027", "Winter", 4)
-    assert [(r["pitch_type"], r.get("cue")) for r in rows[:5]] == [
-        ("Fastball", None), (None, "Choice"), ("Slider", None), ("Sinker", None),
-        (None, None)]
-    assert len(rows) == LB.DEFAULT_ROWS and prefill == ["Fastball", None, "Slider", "Sinker"]
+    assert [r["pitch_type"] for r in rows[:5]] == [
+        "Fastball", "Choice", "Slider", "Sinker", None]
+    assert len(rows) == LB.DEFAULT_ROWS and prefill == ["Fastball", "Choice", "Slider", "Sinker"]
     # Switching scripts before anything is typed refills.
     assert callbacks.fill_from_script(5, PID, DAY, rows, prefill)[0] is not callbacks.no_update
     # A velo typed, or a pitch type changed by hand, blocks any refill.
@@ -278,9 +276,13 @@ def test_picking_a_script_fills_pitch_types_but_never_over_typed_work(monkeypatc
     assert callbacks.fill_from_script(4, PID, DAY, blank, [])[0] is callbacks.no_update
 
 
-def test_cue_is_not_saved_and_old_pitch_names_read_as_new(engine):
-    rows = [{**LB.blank_row(), "cue": "Choice"}, {**_pitch("4-Seam"), "cue": None},
+def test_script_words_sit_in_pitch_type_and_save_blank_if_left(engine):
+    rows = [{**LB.blank_row(), "pitch_type": "Choice"}, _pitch("4-Seam"),
             _pitch("2-Seam", 88.0)]
+    assert LB.pitch_type_choices(rows) == [*LB.PITCH_TYPES, "Choice"]
+    assert LB.pitch_type_choices([]) == list(LB.PITCH_TYPES)
+    left = {**_pitch("Choice"), "velo": 87.0}
+    assert LB.clean_rows([left])[0]["pitch_type"] is None
     assert LB.save_pen(PID, DAY, _sets(), {1: rows, 2: []}) == 2
     with engine.begin() as conn:
         conn.execute(text(f"UPDATE {LB.PITCHES_TABLE} SET pitch_type = '2-Seam' "
@@ -308,3 +310,31 @@ def test_scripts_fall_back_to_the_last_cycle_that_has_them(monkeypatch):
     assert LB.script_source(PID, DAY) == ("2026/2027", "Winter")
     filled.clear()
     assert LB.script_source(PID, DAY) == ("2026/2027", "Winter")
+
+
+def test_a_saved_bluff_script_fills_pitch_type_with_choice_and_no_script_column(engine):
+    """End to end with a real saved Built on the Bluff script (sandbox pitcher
+    and a far-future season, removed after)."""
+    from app.data import splash_report as SR
+    from app.dashboards.live_bullpen import tables
+    pid, season, day = -999108, "2099/2100", "2099-12-14"
+    try:
+        SR.save_all(pid, season, "Winter",
+                    script_fields={1: {"goal": "Mix", "measurable": "", "script_type": "Execution"}},
+                    script_pitch_rows={1: [{"row_num": 1, "pitch_type": "FB", "info": "", "ball_info": ""},
+                                           {"row_num": 2, "pitch_type": "Choice", "info": "", "ball_info": ""}]},
+                    updated_by=1)
+        rows = LB.script_rows(pid, day, 1)
+        assert [r["pitch_type"] for r in rows[:2]] == ["Fastball", "Choice"]
+        assert all("cue" not in r for r in rows)
+        table = tables.set_table(1, rows, True)
+        ids = [c["id"] for c in table.columns]
+        assert "cue" not in ids and "script" not in ids and ids[0] != "cue"
+        assert "Choice" in [o["value"] for o in table.dropdown["pitch_type"]["options"]]
+        assert LB.clean_rows([{**rows[1], "velo": 86.0}])[0]["pitch_type"] is None
+    finally:
+        from sqlalchemy import text as _t
+        from app.db import get_engine
+        with get_engine().begin() as conn:
+            for t in (SR.SCRIPTS_TABLE, SR.SCRIPT_ROWS_TABLE):
+                conn.execute(_t(f"DELETE FROM {t} WHERE player_id = :p"), {"p": pid})

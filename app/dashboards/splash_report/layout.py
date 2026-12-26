@@ -926,11 +926,27 @@ def _blank_scripts(scripts, script_rows) -> bool:
                     for df in script_rows.values() for r in df.to_dict("records")))
 
 
+def _without_results(scripts, script_rows):
+    """Scripts carried into a new cycle keep their pitches, goal and type;
+    what was thrown last cycle stays behind (2026-12-22 coaches)."""
+    scripts = scripts.copy()
+    if "pitch_design_result" in scripts:
+        scripts["pitch_design_result"] = ""
+    rows = {}
+    for n, df in script_rows.items():
+        df = df.copy()
+        if "result" in df:
+            df["result"] = ""
+        rows[n] = df
+    return scripts, rows
+
+
 def _carry_forward(pid, season_label, cycle, plan, engine, gas, scripts, script_rows):
     """Fill each section that is blank this cycle from the newest earlier plan
     that has it (2026-12-11: 20 of 25 Winter plans had no vision statement
     though Fall did -- coaches re-typed only some of each plan). Pen results
-    and movement are what was thrown, so they never carry. A Save writes what
+    and movement are what was thrown, so they never carry, nor do the
+    scripts' result columns. A Save writes what
     is shown into this cycle. Returns the labels of the plans used, or None."""
     start = SR._plan_start(season_label, cycle)
     earlier = [k for k in SR.list_plans(pid) if start and SR._plan_start(*k) < start]
@@ -966,7 +982,7 @@ def _carry_forward(pid, season_label, cycle, plan, engine, gas, scripts, script_
         for k in earlier:
             old_s, old_r = SR.read_scripts(pid, *k), SR.read_all_script_rows(pid, *k)
             if not _blank_scripts(old_s, old_r):
-                scripts, script_rows = old_s, old_r
+                scripts, script_rows = _without_results(old_s, old_r)
                 used.append(k)
                 break
     labels = [SR.plan_label(*k) for k in dict.fromkeys(used)]
@@ -1188,8 +1204,8 @@ def player_hero(profile: dict, kpis: dict, plan: dict, scripts: list, pen: list,
 # Athlete Goals moved onto the player card and Workday Checklists into the
 # Day Plan's day types (2026-12-11, Brad).
 TABS: tuple[tuple[str, str], ...] = (
-    ("dayplan", "Day Plan"), ("calendar", "Calendar"), ("scripts", "Bullpen Scripts"),
-    ("engine", "Build the Engine"), ("gas", "Gas Station"), ("drills", "Drills"),
+    ("dayplan", "Day Plan"), ("calendar", "Week Plan"), ("scripts", "Bullpen Scripts"),
+    ("engine", "Build the Engine"), ("gas", "Gas Station"), ("drills", "Drill Package"),
 )
 # Tabs drawn by the Day Plan & Calendar code (splash_report/tabs/program.py);
 # the page's Edit/Save only acts on the others.

@@ -104,6 +104,14 @@ def blank_row() -> dict:
     return {"pitch_type": None, "velo": None, "result": None, "swinging": None}
 
 
+def pitch_type_choices(rows: list[dict] | None = None) -> list[str]:
+    """The Pitch Type dropdown: every pitch type, plus any script word
+    ("Choice") sitting in a row until the coach picks what was thrown."""
+    extra = [r.get("pitch_type") for r in rows or []
+             if r.get("pitch_type") not in (None, "", *PITCH_TYPES, *_RENAMED)]
+    return [*PITCH_TYPES, *dict.fromkeys(extra)]
+
+
 def _is_blank(row: dict) -> bool:
     return all(row.get(k) in (None, "") for k in ("pitch_type", "velo", "result", "swinging"))
 
@@ -121,6 +129,9 @@ def clean_rows(rows: list[dict]) -> list[dict]:
     Raises ValueError with a message a coach can act on."""
     out = []
     for row in rows or []:
+        if row.get("pitch_type") not in (None, "", *PITCH_TYPES, *_RENAMED):
+            # A script word ("Choice") nobody replaced: no pitch type known.
+            row = {**row, "pitch_type": None}
         if _is_blank(row):
             continue
         n = len(out) + 1
@@ -347,8 +358,9 @@ def script_pitch(raw) -> tuple[str | None, str | None]:
 def script_rows(player_id, pen_date, script_number) -> list[dict]:
     """A set's rows pre-filled from a Built on the Bluff script (2026-12-12,
     coaches: pick the script and the pitch types fill in; velo, ball/strike
-    and swing are typed as the pen is thrown). `cue` is the script's word
-    for a row that isn't one pitch type; it is shown, never saved."""
+    and swing are typed as the pen is thrown). A script word that isn't one
+    pitch type ("Choice") sits in the Pitch Type cell (2026-12-22, coaches)
+    until the coach picks what was thrown; left as is, it saves blank."""
     if player_id in (None, "") or not pen_date or script_number in (None, ""):
         return []
     df = SR.read_script_rows(int(player_id), *script_source(player_id, pen_date),
@@ -357,7 +369,7 @@ def script_rows(player_id, pen_date, script_number) -> list[dict]:
     for raw in df["pitch_type"] if "pitch_type" in df else []:
         pitch, cue = script_pitch(raw)
         if pitch or cue:
-            out.append({**blank_row(), "pitch_type": pitch, "cue": cue})
+            out.append({**blank_row(), "pitch_type": pitch or cue})
     return out
 
 

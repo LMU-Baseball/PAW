@@ -172,4 +172,5 @@ def test_pitching_hub_has_velo_board_card(server):
     client = server.test_client()
     client.post("/login", data={"email": "vbhub@lmu.edu", "password": "x"})
     body = client.get("/pitching").get_data(as_text=True)
-    assert "Velo Board" in body and "/dash/velo_board/" in body
+    assert "Top Gun" in body and "Pitcher Velocity Leaderboard" in body  # renamed 2026-12-22
+    assert "/dash/velo_board/" in body
