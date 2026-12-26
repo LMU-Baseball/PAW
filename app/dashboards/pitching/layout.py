@@ -300,7 +300,6 @@ def serve_layout() -> html.Div:
 
     tabs = dcc.Tabs(id="tabs", value="report", children=[
         dcc.Tab(label="Postgame Report", value="report"),
-        dcc.Tab(label="Personal Breakdown", value="breakdown"),
         dcc.Tab(label="Movement Profile", value="location"),
         dcc.Tab(label="Outing Trend", value="outings"),
         dcc.Tab(label="Outing Video", value="pitchlevel"),

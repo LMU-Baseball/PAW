@@ -14,7 +14,7 @@ from app.dashboards import background_warm, date_range as dr, notes_ui, video as
 from app.dashboards import report_view
 from app.dashboards.pitching import layout, selectors
 from app.dashboards.pitching.tabs import (last_outings, location_movement,
-                                          pitch_breakdown, counts, heatmaps)
+                                          counts, heatmaps)
 
 
 def postgame_report(pitcher_id, game_id):
@@ -235,8 +235,6 @@ def register_callbacks(dash_app) -> None:
         if df.empty:
             return html.Div("No pitch data for this selection.",
                             style={"padding": "12px", "color": "#555"})
-        if tab == "breakdown":
-            return pitch_breakdown.render(df)
         if tab == "location":
             # The year-over-year panel needs more than this selection's pitches:
             # hand the tab the pitcher and the selected season so it can pull
