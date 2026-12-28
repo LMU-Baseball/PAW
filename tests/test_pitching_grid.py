@@ -241,17 +241,18 @@ def test_pitching_hub_cards_grid_for_all_iron_den_for_coaches(app):
     player = Client(app, "p@lmu.edu").c.get("/pitching").get_data(as_text=True)
     coach = Client(app, "coach@lmu.edu").c.get("/pitching").get_data(as_text=True)
     assert "/pitching-grid/" in player and "/pitching-grid/" in coach
-    assert "/iron-den/" not in player and "/iron-den/" in coach and "Not approved" in coach
+    assert "/iron-den/" not in player and "/iron-den/" in coach
+    assert "proposed" not in coach.lower() and "Not approved" not in coach
 
 
-def test_iron_den_is_coach_only_and_marked_proposed(app):
+def test_iron_den_is_coach_only_under_the_paw_header(app):
     assert Client(app, "p@lmu.edu").c.get("/iron-den/").status_code == 403
     c = Client(app, "coach@lmu.edu").c
     page = c.get("/iron-den/").get_data(as_text=True)
     assert page.startswith("<!DOCTYPE html>") and "The Iron Den" in page
-    assert "Not approved" in page and "device only" in page
+    assert "Not approved" not in page and "(proposed)" not in page
     body = page[page.index("<body"):]
-    assert body.index('class="pawbar"') < body.index("Not approved") < body.index("The Iron Den")
+    assert body.index('class="pawbar"') < body.index("The Iron Den")
     assert 'href="/pitching">← Pitching</a>' in page
     assert 'href="#home">Iron Den home</a>' in page
     assert c.get("/iron-den/banner6.mp4").status_code == 200
