@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pitching Grid</title>
+<meta name="claude:search" content="A pitching staff calendar grid: one row per pitcher, one column per day, where coaches type each day's throwing workload like a spreadsheet. Each cell shows the day's sprint or conditioning session, worked out from the throwing schedule, with a player guide explaining every session. Dark athletic look in red and black, like a team training app.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0a0a0a;--ink:#f4f4f2;--mute:#a3a3a3;--line:#2a2a2a;--card:#151515;--red:#ab0e2e;--hot:#c8102e;--blue:#4a9fdb;--amb:#e0a526;--grn:#3fae6a;--pur:#8a4fd0}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;min-height:100vh;display:flex;flex-direction:column}
+body>*{flex-shrink:0}
+[hidden]{display:none!important}
+h1,h2,h3{font-family:"Barlow Condensed",Impact,sans-serif;text-transform:uppercase;line-height:1.05;margin:0}
+button,input,select{font:inherit;color:var(--ink)}
+.btn{font-size:15px;border:1px solid var(--line);background:var(--card);padding:8px 14px;border-radius:8px;cursor:pointer;min-height:44px}
+.btn:hover{border-color:var(--mute)}.btn.go{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+.btn[aria-pressed=true]{background:#fff;color:#000;border-color:#fff;font-weight:700}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+header{background:#000;border-bottom:3px solid var(--red);padding:12px max(3vw,14px);display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header h1{font-size:clamp(28px,4vw,40px);font-weight:800}header h1 em{font-style:normal;color:var(--red)}
+.tabs{display:flex;gap:6px;margin-left:auto}
+.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:0;margin-left:10px}.bar[hidden]{display:none}
+.nav{display:flex;align-items:center;gap:6px}
+.nav .btn{width:44px;padding:0;font-size:20px}
+.nav b{font:800 clamp(22px,3vw,30px)/1 "Barlow Condensed",sans-serif;text-transform:uppercase;min-width:11ch;text-align:center}
+.zoom{display:flex;gap:0}.zoom .btn{border-radius:0;min-width:40px;padding:0 10px}.zoom .btn:first-child{border-radius:8px 0 0 8px}.zoom .btn:last-child{border-radius:0 8px 8px 0}.zoom .zl{min-width:58px;font-size:13px;border-left:0;border-right:0}
+.status{font-size:13px;color:var(--mute);margin-left:6px}.status:not(.warn){display:none}
+.status.warn{color:var(--amb)}
+.gridwrap{overflow:auto;max-height:max(320px,calc(100vh - 185px));margin:12px max(1.5vw,8px) 0;border:1px solid var(--line);border-radius:10px;background:#0d0d0d}
+table{border-collapse:separate;border-spacing:0;width:100%;table-layout:fixed}
+th,td{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:0}
+thead th{position:sticky;top:0;z-index:3;vertical-align:top;background:#000;font:700 15px/1.25 Barlow,sans-serif;text-align:center;padding:7px 3px 8px;overflow-wrap:anywhere}
+thead th small{display:block;color:var(--mute);font-weight:600;font-size:13px}
+thead th .lift{display:block;margin-top:4px;font-size:11px;line-height:1.15;color:#ddd;background:#262626;border-radius:4px;padding:1px 4px}
+thead th.today{background:var(--red)}thead th.today small{color:#fff}
+thead th button{all:unset;cursor:pointer;display:block;width:100%;text-align:center}
+thead th textarea.ev{display:block;width:100%;border:0;background:transparent;resize:none;overflow:hidden;text-align:center;font:600 10px/1.15 Barlow,sans-serif;color:#8a8a8a;padding:1px 0 3px;min-height:14px;text-transform:uppercase;letter-spacing:.02em;overflow-wrap:anywhere}
+thead th textarea.ev.has{background:#a8d8f8;color:#000;font:800 16px/1.15 "Barlow Condensed",sans-serif;letter-spacing:.03em;border-radius:5px;padding:4px 1px;margin-bottom:5px}
+thead th.today textarea.ev.has{box-shadow:inset 0 0 0 1px #fff;color:#000}
+thead th textarea.ev.has.game{background:#f0504f;color:#000}
+thead th.today textarea.ev:not(.has){color:#fff}
+thead th textarea.ev:focus{outline:1px solid var(--blue);background:#16202a}
+th.name{position:sticky;left:0;z-index:2;background:#111;text-align:left;font:700 13px Barlow,sans-serif;padding:4px 6px;width:92px;overflow-wrap:anywhere}
+thead th.name{z-index:4;background:#000}
+thead th.logo{vertical-align:middle;text-align:center}thead th.logo img{display:block;width:min(60px,80%);height:auto;margin:0 auto}
+tr.grp th{position:sticky;left:0;background:var(--red);color:#fff;text-align:left;font:800 13px "Barlow Condensed",sans-serif;letter-spacing:.04em;text-transform:uppercase;padding:4px 6px;white-space:nowrap;overflow:visible;text-align:center}
+tr.grp td.grpfill{background:#0d0d0d;position:relative;overflow:hidden;isolation:isolate}tr.grp td.grpfill::before{content:'';position:absolute;inset:3px;border:1px solid #2e2e2e;border-top:4px solid var(--red);border-radius:8px;background:linear-gradient(180deg,rgba(171,14,46,.38),rgba(22,22,22,.94) 85%);box-shadow:0 2px 10px rgba(0,0,0,.25);z-index:-1}tr.grp td.grpfill .emb{inset:4px;border-radius:8px}
+tr.grp th{background:#0d0d0d!important;isolation:isolate;padding:8px 6px!important;color:var(--red)!important;font-size:15px!important}tr.grp th::before{content:'';position:absolute;inset:3px;border:1px solid #fff;border-top:4px solid var(--red);border-radius:6px;background:#f2f2f2;z-index:-1}
+tbody th.name{text-align:center;background:#0d0d0d;color:#fff;overflow:hidden;isolation:isolate}
+tbody th.name::before{content:'';position:absolute;inset:3px;border:1px solid #2e2e2e;border-top:4px solid var(--red);border-radius:8px;background:linear-gradient(180deg,rgba(171,14,46,.38),rgba(22,22,22,.94) 70%);box-shadow:0 2px 10px rgba(0,0,0,.25);z-index:-1}
+tbody th.name>span{position:relative;z-index:1}
+.emb{position:absolute;inset:4px;pointer-events:none;z-index:0;overflow:hidden;border-radius:8px}
+.emb i{position:absolute;left:var(--x);top:var(--y);will-change:transform;animation:drift var(--d) ease-in-out var(--dl) infinite}
+.emb i b{display:block;width:var(--s);height:var(--s);border-radius:50%;opacity:var(--o);will-change:opacity;animation:twinkle var(--td) ease-in-out var(--tdl) infinite alternate}
+.emb i.e b{background:radial-gradient(circle,#fff4e6 0,#ffb07a 40%,rgba(255,70,50,0) 72%);box-shadow:0 0 5px 2px rgba(255,96,60,.7),0 0 10px 3px rgba(200,20,50,.4)}
+.emb i.d b{background:radial-gradient(circle,#fff 0,#ffe2e8 45%,rgba(255,255,255,0) 72%);box-shadow:0 0 4px 1px rgba(255,225,235,.75)}
+.emb i.k b{background:radial-gradient(circle,rgba(255,150,110,.9) 0,rgba(220,40,60,.5) 45%,rgba(171,14,46,0) 75%);filter:blur(1.6px)}
+@keyframes drift{0%{transform:translate3d(0,0,0)}25%{transform:translate3d(var(--ax),var(--ay),0)}50%{transform:translate3d(var(--bx),var(--by),0)}75%{transform:translate3d(var(--cx),var(--cy),0)}100%{transform:translate3d(0,0,0)}}
+@keyframes twinkle{0%{opacity:var(--o)}60%{opacity:calc(var(--o)*.85)}100%{opacity:calc(var(--o)*.25)}}
+@media (prefers-reduced-motion:reduce){.emb{display:none}}
+td.c{vertical-align:top;background:#0d0d0d}
+td.c textarea{display:block;width:100%;border:0;background:transparent;padding:5px 2px 3px;text-align:center;font:600 12px/1.2 Barlow,sans-serif;color:var(--ink);border-radius:0;resize:none;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;min-height:24px}
+td.c textarea:focus{outline:2px solid var(--blue);outline-offset:-2px;background:#16202a}
+td.c textarea[readonly]{cursor:default}
+td.c .sp{display:block;margin:0 2px 4px;width:calc(100% - 4px);border:0;border-radius:4px;font:700 10px Barlow,sans-serif;padding:2px 1px;cursor:pointer;text-align:center;background:#1f1f1f;color:#bbb;min-height:20px;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+td.c .sp:empty{visibility:hidden}
+td.c.sel{box-shadow:inset 0 0 0 2px var(--blue)}
+td.c.rng{background-image:linear-gradient(rgba(66,133,244,.3),rgba(66,133,244,.3))!important;box-shadow:inset 0 0 0 1px #4285f4}
+.t-LOW{background:#ff7c80!important}.t-MOD{background:#ffd966!important}.t-HIGH,.t-AVAIL{background:#8fd694!important}.t-NT{background:#a6a6a6!important}
+.t-LOW textarea,.t-MOD textarea,.t-HIGH textarea,.t-AVAIL textarea,.t-NT textarea{color:#000!important}
+.t-LOW textarea:focus,.t-MOD textarea:focus,.t-HIGH textarea:focus,.t-AVAIL textarea:focus,.t-NT textarea:focus{background:rgba(255,255,255,.35)}
+.t-LOW .sp,.t-MOD .sp,.t-HIGH .sp,.t-AVAIL .sp,.t-NT .sp{box-shadow:0 0 0 1px rgba(0,0,0,.35)}.t-OFF{background:#000!important;vertical-align:middle!important}.t-OFF textarea{color:#fff!important;font-weight:800!important;letter-spacing:.04em}.t-OFF .sp,.t-NT .sp{display:none!important}.t-NT{vertical-align:middle!important}.t-NA textarea{color:#bbb}
+.s-SPEED{background:var(--pur)!important;color:#fff!important}.s-PRIMER{background:#f8cbad!important;color:#6b2304!important}.s-TEMPO{background:#bdd7ee!important;color:#14305c!important}
+.s-FLUSH{background:#e2efda!important;color:#2b4a1a!important}.s-RECOVERY{background:#cfe6e0!important;color:#1d4a3c!important}.s-OFF{background:transparent!important;color:#666!important}.s-NA{background:#333!important;color:#bbb!important}.s-AVAILABLE{background:#ffd966!important;color:#000!important}
+.detail{position:sticky;bottom:0;margin:10px max(1.5vw,8px) 0;background:#111;border:1px solid var(--line);border-top:4px solid var(--red);border-radius:12px;padding:12px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;align-items:start}
+.detail h3{font-size:22px}.detail p{margin:2px 0 0;color:#ddd}.detail small{color:var(--mute)}
+.detail .pill{display:inline-block;border-radius:999px;padding:3px 10px;font-weight:700;font-size:14px;margin-top:4px}
+.legend{display:flex;gap:6px;flex-wrap:wrap;padding:10px max(3vw,14px) 24px;font-size:13px;color:var(--mute);align-items:center}
+.legend span{border-radius:5px;padding:2px 8px;font-weight:700}
+main.guide{max-width:960px;margin:0 auto;padding:18px max(3vw,14px) 40px}
+.guide h2{font-size:clamp(26px,4vw,36px);margin:26px 0 8px}
+.guide p,.guide li{color:#ddd}
+.days{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.days section,.sess{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.days h3{font-size:22px;color:#fff;margin-bottom:6px}
+.days ol{margin:0;padding-left:20px}.days li.cond{color:#c9a7f5;font-weight:700}
+.sess{margin:12px 0;border-top:6px solid var(--line)}
+.sess h3{font-size:24px;margin-bottom:6px}
+.sess dl{display:grid;grid-template-columns:9em minmax(0,1fr);gap:4px 12px;margin:0}
+.sess dt{font-weight:700;color:#fff}.sess dd{margin:0;color:#ddd}
+.ph{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.ph div{background:#0d0d0d;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:14px}.ph b{display:block;font-size:12px;color:var(--mute);text-transform:uppercase}
+@media(max-width:820px){
+header{padding:8px 10px;gap:6px 8px}header h1{font-size:22px;order:0}.tabs{order:1}.tabs .btn{min-height:32px;padding:4px 9px;font-size:13px}
+.bar{order:2;flex-basis:100%;flex-wrap:nowrap;padding:0;margin-left:0;gap:5px}.nav{gap:4px}.nav .btn{width:34px;min-height:34px;font-size:18px}.bar>.btn{min-height:34px;padding:4px 9px;font-size:13px}.zoom{display:none!important}
+.nav b{font-size:17px;min-width:0;white-space:nowrap}.status{flex-basis:100%;margin-left:0;font-size:12px}
+.gridwrap{overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;max-height:calc(100dvh - 110px);margin:8px 0 0;border-radius:0;border-left:0;border-right:0}
+table{width:max-content}
+thead th,td.c{width:96px;min-width:96px;max-width:96px}
+th.name{width:82px;min-width:82px;max-width:82px;font-size:13px}
+td.c textarea{font-size:16px;line-height:1.2}
+td.c .sp{font-size:11px}
+thead th textarea.ev{font-size:16px}thead th textarea.ev.has{font-size:15px}
+.detail{position:static;margin:10px 10px 0;padding:10px 12px}.detail h3{font-size:18px}
+.legend{padding:10px 10px 18px;font-size:12px}
+}
+@media(max-width:600px){.sess dl{grid-template-columns:1fr}.ph{grid-template-columns:1fr}.detail{grid-template-columns:1fr}}
+dialog{background:#111;color:var(--ink);border:1px solid var(--line);border-top:4px solid var(--red);border-radius:12px;width:min(560px,94vw);padding:16px}
+dialog::backdrop{background:rgba(0,0,0,.7)}
+.rrow{display:grid;grid-template-columns:minmax(0,1fr) 130px 44px;gap:8px;margin:6px 0}
+.rrow input,.rrow select{background:#0d0d0d;border:1px solid #3a3a3a;border-radius:8px;padding:8px 10px;font-size:16px;min-height:44px}
+.rrow button{min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);cursor:pointer}
+.foot{background:#000;border-top:3px solid var(--red);text-align:center;margin-top:auto;padding:12px max(3vw,14px)}
+main+.foot,.foot{position:relative}.lock{min-height:44px}
+.lock{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap}
+.lock i{width:1px;height:26px;background:#fff;opacity:.6}
+.lock span{font-family:"Barlow Condensed",sans-serif;font-weight:600;letter-spacing:.18em;text-transform:uppercase;font-size:clamp(14px,2vw,18px);color:#ddd}
+.lock b{color:var(--red)}
+</style></head><body>
+<header>
+  <h1>Pitching <em>Grid</em></h1>
+  <div class="bar" id="bar">
+    <div class="nav">
+      <button class="btn" id="prev" aria-label="Previous half month">‹</button>
+      <b id="range">Loading</b>
+      <button class="btn" id="next" aria-label="Next half month">›</button>
+    </div>
+    <button class="btn" id="todayBtn">Today</button>
+    <button class="btn" id="rosterBtn">Roster</button>
+    <div class="zoom" role="group" aria-label="Zoom"><button class="btn" id="zOut" aria-label="Zoom out">−</button><button class="btn zl" id="zLvl" aria-label="Reset zoom">100%</button><button class="btn" id="zIn" aria-label="Zoom in">+</button></div>
+    <span class="status" id="status">Connecting…</span>
+  </div>
+  <div class="tabs" role="tablist">
+    <button class="btn" id="tabGrid" aria-pressed="true">Calendar</button>
+    <button class="btn" id="tabGuide" aria-pressed="false">Player Guide</button>
+  </div>
+</header>
+
+<div id="vGrid">
+  <div class="gridwrap" id="gw"><table id="grid"></table></div>
+  <div class="detail" id="detail" hidden>
+    <div>
+      <small id="dWho"></small>
+      <h3 id="dThrow"></h3>
+      <span class="pill" id="dPill"></span>
+      <p id="dRx"></p>
+    </div>
+    <button class="btn" id="dGuide">How to do it</button>
+  </div>
+  
+</div>
+
+<main class="guide" id="vGuide" hidden>
+  <h2>Your workday</h2>
+  <p>Conditioning goes in its slot. Your calendar cell says which session it is. On lift days, condition before you lift.</p>
+  <div class="days" id="routines"></div>
+  <h2>How to read your cell</h2>
+  <ul>
+    <li><b>100%</b> = as fast as you can. <b>95%</b> = fast and relaxed. <b>85%</b> = fast but not all-out. <b>65%</b> = smooth stride, you could talk in short sentences.</li>
+    <li>Pain anywhere (not just soreness)? No sprinting. Tell the trainer. Legs heavy or beat up? Drop one level: Speed → Primer → Tempo → Recovery.</li>
+    <li>Every rep should be your best. If a rep feels slower than the last, stop there.</li>
+    <li>Cones are in feet: set them at 0, 30, 45, 60 and 120 ft.</li>
+  </ul>
+  <h2>Sprint warm-up</h2>
+  <p>Before Speed and Primer, about 8 min, after your normal dynamic warm-up: A-march 2 × 30 ft, A-skip 2 × 60 ft, wall drill 2 × 10 each leg, then build-ups 1 × 90 ft at 70% and 1 × 90 ft at 85%. Walk back after each.</p>
+  <h2>Sessions</h2>
+  <div id="sessions"></div>
+</main>
+<footer class="foot"><div class="lock"><img src="lion.png" alt="" style="height:34px"><img src="lmu.png" alt="LMU" style="height:24px"><i></i><img src="adidas.png" alt="adidas" style="height:22px"><span>Built on the <b>Bluff</b></span></div></footer>
+
+<dialog id="roster">
+  <h3>Roster</h3>
+  <p style="color:var(--mute);margin:4px 0 8px;font-size:14px">Change a group or name, add a pitcher, or remove one. Removing hides the row; their days stay saved.</p>
+  <div id="rlist"></div>
+  <div class="rrow"><input id="newName" placeholder="New pitcher name" aria-label="New pitcher name"><select id="newGroup" aria-label="Group"></select><button id="addP" aria-label="Add pitcher">+</button></div>
+  <div style="display:flex;justify-content:flex-end;margin-top:10px"><button class="btn go" id="rClose">Done</button></div>
+</dialog>
+
+<datalist id="opts"><option value="Low"><option value="Mod"><option value="High 1-16"><option value="High 2-32"><option value="High 3-45"><option value="Pen 1-16"><option value="Game 2-32"><option value="Live AB 2-32"><option value="NO THROW"><option value="OFF"><option value="Long Toss"></datalist>
+
+<script>
+{
+const GROUPS=['Group 1','Group 2','Group 3','Rehab'];
+const KW=[['PT','OFF'],['Low','LOW'],['No Throw','LOW'],['Rest','LOW'],['Mod','MOD'],['High','HIGH'],['Pen','HIGH'],['Game','HIGH'],['Live','HIGH'],['Long Toss','HIGH'],['OFF','OFF'],['Sick','OFF'],['MRI','OFF'],['Surg','OFF'],['Doc','OFF'],['Travel','OFF'],['Skip','OFF'],['Avail','AVAIL']];
+const START=new Date(2026,8,1),END=new Date(2027,5,30);
+const PH={FALL:{spd:'4×30 ft start + 3×60 ft fly',tmp:8},WINTER:{spd:'6×45 ft start + 4×60 ft fly',tmp:10},SEASON:{spd:'3×30 ft start + 2×60 ft fly',tmp:6}};
+const LIFT={1:'Heavy',3:'Strength',4:'Primer',5:'Primer (opt)',6:'Primer (opt)'};
+const DOW=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const addD=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
+const phase=d=>{const m=d.getMonth()+1;return m>=9&&m<=11?'FALL':(m===12||(m===1&&d.getDate()<=10))?'WINTER':'SEASON'};
+const level=t=>{t=(t??'').trim();if(!t)return'';let r='N/A';const l=t.toLowerCase();for(const[k,v]of KW)if(l.includes(k.toLowerCase()))r=v;return r};
+const pitches=t=>{t=t||'';const i=t.indexOf('-');if(i<0)return 0;const s=t.slice(i+1,i+4).trim();return/^\d+$/.test(s)?+s:0};
+const liftOf=d=>{const m=d.getMonth()+1;return phase(d)==='SEASON'&&m!==6?(LIFT[d.getDay()]||''):''};
+
+let A=null,F=null,drag=false;
+let events={},pitchers=[],throws={},db=null,canWrite=false,sel=null,winStart=null,codes={};
+
+// sprint code for every day of one pitcher, in date order
+function compute(pid){
+  const d=throws[pid]||{},out={};
+  for(let x=START;x<=END;x=addD(x,1)){
+    const k=key(x),t=d[k]||'';
+    if(!t.trim()){out[k]='';continue}
+    const y=d[key(addD(x,-1))]||'',tm=d[key(addD(x,1))]||'';
+    const lt=level(t),ly=level(tm),lp=level(y),pp=pitches(y),pt=pitches(t),ph=phase(x);
+    const cnt=n=>{let c=0;for(let i=1;i<=n;i++)if(out[key(addD(x,-i))]==='SPEED')c++;return c};
+    let r;
+    if(lt==='OFF'||/no\s*throw/i.test(t))r='OFF';
+    else if(lt==='AVAIL')r='AVAILABLE';
+    else if(lt==='HIGH')r=pt>=45?'FLUSH LONG':'FLUSH';
+    else if(lt==='N/A')r='N/A';
+    else if(lp==='HIGH'&&!(pp>0&&pp<=30))r=pp>=45?'RECOVERY LONG':'RECOVERY';
+    else{
+      const s6=cnt(6),allowed=!(ph==='SEASON'&&[0,2,3].includes(x.getDay()));
+      const base=(ly==='HIGH'||ly==='AVAIL')?'PRIMER':(allowed&&cnt(2)===0&&s6<2)?'SPEED':'TEMPO (opt)';
+      r=base+(base!=='SPEED'&&s6===0?'+MIN':'');
+    }
+    out[k]=r;
+  }
+  codes[pid]=out;
+}
+function rx(code,d){
+  const p=PH[phase(d)];
+  return({'SPEED':`SPEED: ${p.spd} @100%`,'PRIMER':'PRIMER: 3×30 ft start @85% + 2×30 ft fly @95%','PRIMER+MIN':'PRIMER: 3×30 ft start @85% + 2×30 ft fly @100%',
+    'TEMPO (opt)':`TEMPO (opt): ${p.tmp}×300 ft @65% or bike`,'TEMPO (opt)+MIN':`TEMPO (opt): 2×30 ft fly @100%, then ${p.tmp}×300 ft @65%`,
+    'FLUSH':'FLUSH: bike 10 min easy after throwing','FLUSH LONG':'FLUSH: bike 15 min easy after throwing',
+    'RECOVERY':'RECOVERY: bike 10 min easy, no running','RECOVERY LONG':'RECOVERY: bike 15 min easy, no running','OFF':'OFF: no conditioning today','N/A':'N/A: rehab or special program, ask your coach','AVAILABLE':'AVAILABLE: ready to pitch in today\'s game. No conditioning. If you pitch, do the Flush bike after (10 min, 15 if 45+ pitches).'})[code]||'';
+}
+const short=c=>({'TEMPO (opt)':'Tempo (opt)','TEMPO (opt)+MIN':'Tempo +MIN','PRIMER+MIN':'Primer +MIN','FLUSH LONG':'Flush 15','FLUSH':'Flush 10','RECOVERY':'Recovery 10','RECOVERY LONG':'Recovery 15','SPEED':'Speed','PRIMER':'Primer','OFF':'Off','N/A':'N/A','AVAILABLE':'Available'})[c]??c;
+const scls=c=>c?'s-'+(c==='N/A'?'NA':c.split(/[ +]/)[0]):'';
+const tcls=t=>{const l=level(t);if(l==='LOW'&&/no\s*throw/i.test(t))return't-NT';return l?'t-'+(l==='N/A'?'NA':l):''};
+
+function days(){const a=[],end=winStart.getDate()===1?15:new Date(winStart.getFullYear(),winStart.getMonth()+1,0).getDate();for(let i=winStart.getDate();i<=end;i++)a.push(new Date(winStart.getFullYear(),winStart.getMonth(),i));return a}
+function order(){return pitchers.filter(p=>!p.hidden).sort((a,b)=>GROUPS.indexOf(a.group)-GROUPS.indexOf(b.group)||(a.order??0)-(b.order??0)||a.name.localeCompare(b.name))}
+const isOpp=t=>!!t&&!/^(fall|winter|spring|summer|assessment.*|deload|travel|.*practice.*|team|captains|skill|new drills|fall end|off|lift|testing)$/i.test(t.trim());
+async function saveEv(k,v){if(!db||!canWrite)return;const ref=db.doc('events/all');try{await ref.update({d:{[k]:v}})}catch(e){try{const s=await ref.get();if(!s.exists)await ref.set({d:{...events,[k]:v}});else status('Could not save that.',1)}catch{status('Could not save that.',1)}}}
+const ZL=[.5,.6,.7,.8,.9,1,1.1,1.25,1.5];let zoom=1;try{zoom=+localStorage.getItem('pg-zoom')||1}catch{}
+function applyZoom(){const t=$('grid');t.style.zoom=matchMedia('(max-width:820px)').matches?1:zoom;t.style.width=matchMedia('(max-width:820px)').matches?'':($('gw').clientWidth-2)+'px';$('zLvl').textContent=Math.round(zoom*100)+'%';try{localStorage.setItem('pg-zoom',zoom)}catch{}fitAll()}
+const stepZoom=d=>{let i=ZL.findIndex(z=>z>=zoom-1e-9);if(i<0)i=ZL.length-1;zoom=ZL[Math.max(0,Math.min(ZL.length-1,i+d))];applyZoom()};
+function addEmbers(){const r=Math.random,m=v=>(r()*2-1)*v,px=v=>v.toFixed(0)+'px';
+  for(const c of $('grid').querySelectorAll('tbody th.name,td.grpfill')){if(c.querySelector('.emb'))continue;const bar=c.tagName==='TD';let h='';
+    const add=(cls,n,sz0,sz1,o0,o1,d0,d1,amp)=>{for(let k=0;k<n;k++){const d=d0+r()*(d1-d0),td=2+r()*4;h+=`<i class="${cls}" style="--x:${(r()*96).toFixed(1)}%;--y:${(4+r()*88).toFixed(1)}%;--s:${(sz0+r()*(sz1-sz0)).toFixed(1)}px;--o:${(o0+r()*(o1-o0)).toFixed(2)};--d:${d.toFixed(1)}s;--dl:-${(r()*d).toFixed(1)}s;--ax:${px(m(amp))};--ay:${px(m(amp))};--bx:${px(m(amp))};--by:${px(m(amp))};--cx:${px(m(amp))};--cy:${px(m(amp))};--td:${td.toFixed(1)}s;--tdl:-${(r()*td).toFixed(1)}s"><b></b></i>`}};
+    if(bar){add('k',8,4,7,.3,.5,40,60,10);add('e',18,1.6,3.2,.6,1,26,42,12);add('d',14,1,2.2,.55,.95,26,42,12)}else{add('k',2,4,7,.3,.5,40,60,10);add('e',4,1.6,3.2,.6,1,26,42,14);add('d',3,1,2.2,.55,.95,26,42,14)}
+    const w=document.createElement('div');w.className='emb';w.setAttribute('aria-hidden','true');w.innerHTML=h;c.prepend(w)}}
+function fit(t){t.style.height='auto';t.style.height=t.scrollHeight+'px'}
+function fitAll(){for(const t of $('grid').querySelectorAll('textarea'))fit(t)}
+let gwW=0;new ResizeObserver(()=>{const w=$('gw').clientWidth;if(w!==gwW){gwW=w;applyZoom()}}).observe($('gw'));
+$('zOut').onclick=()=>stepZoom(-1);$('zIn').onclick=()=>stepZoom(1);$('zLvl').onclick=()=>{zoom=1;applyZoom()};
+function render(){
+  const ds=days(),tk=key(new Date());
+  $('range').textContent=`${MON[ds[0].getMonth()]} ${ds[0].getDate()} – ${MON[ds.at(-1).getMonth()]} ${ds.at(-1).getDate()}`;
+  let h='<thead><tr><th class="name logo"><img src="lion.png" alt="Pitcher"></th>'+ds.map(d=>`<th class="${key(d)===tk?'today':''}"><textarea class="ev${events[key(d)]?' has':''}${isOpp(events[key(d)])?' game':''}" rows="1" spellcheck="false" data-ev="${key(d)}" aria-label="Opponent or event ${key(d)}" placeholder="${canWrite?'+':''}" ${canWrite?'':'readonly'}>${esc(events[key(d)]||'')}</textarea><button data-day="${key(d)}">${DOW[d.getDay()]}<small>${d.getMonth()+1}/${d.getDate()}</small>${liftOf(d)?`<span class="lift">${liftOf(d)}</span>`:''}</button></th>`).join('')+'</tr></thead><tbody>';
+  let g=null,r=0;
+  for(const p of order()){
+    if(p.group!==g){g=p.group;h+=`<tr class="grp"><th>${esc(g||'No group')}</th><td class="grpfill" colspan="${ds.length}"></td></tr>`}
+    h+=`<tr><th class="name"><span>${esc(p.name)}</span></th>`+ds.map((d,c)=>{const k=key(d),t=(throws[p.id]||{})[k]||'',sc=(codes[p.id]||{})[k]||'';
+      return`<td class="c ${tcls(t)}" data-p="${esc(p.id)}" data-k="${k}"><textarea rows="1" spellcheck="false" data-r="${r}" data-c="${c}" aria-label="${esc(p.name)} ${k}" ${canWrite?'':'readonly'}>${esc(t)}</textarea><button class="sp ${scls(sc)}" tabindex="-1">${esc(short(sc))}</button></td>`}).join('')+'</tr>';
+    r++;
+  }
+  $('grid').innerHTML=h+'</tbody>';
+  applyZoom();
+  if(A)paint();
+  addEmbers();
+  if(sel)showDetail(sel.p,sel.k);
+}
+function refreshRow(pid){
+  compute(pid);
+  for(const td of $('grid').querySelectorAll(`td.c[data-p="${CSS.escape(pid)}"]`)){
+    const t=(throws[pid]||{})[td.dataset.k]||'',sc=codes[pid][td.dataset.k]||'',b=td.querySelector('.sp'),i=td.querySelector('textarea');
+    td.className='c '+tcls(t)+(sel&&sel.p===pid&&sel.k===td.dataset.k?' sel':'');
+    b.className='sp '+scls(sc);b.textContent=short(sc);
+    if(document.activeElement!==i&&i.value!==t)i.value=t;fit(i);
+  }
+  if(sel&&sel.p===pid)showDetail(sel.p,sel.k);
+}
+function showDetail(pid,k){
+  const p=pitchers.find(x=>x.id===pid);if(!p)return;
+  const [Y,M,D]=k.split('-').map(Number),d=new Date(Y,M-1,D),t=(throws[pid]||{})[k]||'',sc=(codes[pid]||{})[k]||'';
+  $('detail').hidden=false;
+  $('dWho').textContent=`${p.name} · ${DOW[d.getDay()]} ${MON[d.getMonth()]} ${d.getDate()}${liftOf(d)?' · Lift: '+liftOf(d):''}`;
+  $('dThrow').textContent=t||'No workload yet';
+  $('dPill').className='pill '+scls(sc);$('dPill').textContent=sc?short(sc):'';
+  $('dRx').textContent=sc?rx(sc,d):'Type a workload to see the conditioning for this day.';
+  $('dGuide').dataset.s=sc?sc.split(/[ +]/)[0]:'';
+}
+function select(td){
+  for(const x of $('grid').querySelectorAll('td.sel'))x.classList.remove('sel');
+  td.classList.add('sel');sel={p:td.dataset.p,k:td.dataset.k};showDetail(sel.p,sel.k);
+}
+const pending={};
+function save(pid,k,val){return saveObj(pid,{[k]:val})}
+async function saveObj(pid,obj){
+  if(!db||!canWrite)return;
+  const ref=db.doc('throws/'+pid);
+  const prev=pending[pid]||Promise.resolve();
+  pending[pid]=prev.then(async()=>{
+    try{await ref.update({d:obj})}
+    catch(e){
+      if(e&&e.code==='invalid_argument'){const s=await ref.get();if(!s.exists){await ref.set({d:{...(throws[pid]||{}),...obj}});return}
+        canWrite=false;render();status('You can view this grid but not edit it.',1)}
+      else status('Not saved. Check your connection and try again.',1);
+    }
+  });
+  return pending[pid];
+}
+function status(m,w){$('status').textContent=m;$('status').className='status'+(w?' warn':'')}
+
+// grid events
+$('grid').addEventListener('focusin',e=>{const td=e.target.closest('td.c');if(td)select(td)});
+$('grid').addEventListener('click',e=>{
+  const td=e.target.closest('td.c');if(td){select(td);if(e.target.classList.contains('sp'))td.querySelector('textarea').focus()}
+  const dh=e.target.closest('[data-day]');if(dh){const f=$('grid').querySelector(`td.c[data-k="${dh.dataset.day}"]`);if(f)f.querySelector('textarea').focus()}
+});
+$('grid').addEventListener('change',e=>{
+  const i=e.target;if(i.tagName!=='TEXTAREA')return;if(i.dataset.ev){const v=i.value.replace(/\s+/g,' ').trim();i.value=v;fit(i);if((events[i.dataset.ev]||'')!==v){events[i.dataset.ev]=v;i.classList.toggle('has',!!v);i.classList.toggle('game',isOpp(v));saveEv(i.dataset.ev,v)}return}const td=i.closest('td.c'),pid=td.dataset.p,k=td.dataset.k,v=i.value.replace(/\s+/g,' ').trim();if(i.value!==v){i.value=v;fit(i)}
+  if(((throws[pid]||{})[k]||'')===v)return;
+  (throws[pid]=throws[pid]||{})[k]=v;refreshRow(pid);save(pid,k,v);
+});
+$('grid').addEventListener('input',e=>{if(e.target.tagName==='TEXTAREA')fit(e.target)});
+$('grid').addEventListener('keydown',e=>{
+  const i=e.target;if(i.tagName!=='TEXTAREA')return;
+  if(i.dataset.ev){if(e.key==='Enter'){e.preventDefault();i.blur()}else if(e.key==='Escape'){i.value=events[i.dataset.ev]||'';i.blur()}return}
+  if(e.shiftKey&&e.key.startsWith('Arrow')){e.preventDefault();if(!A)A=F=rc(i);const d={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[e.key],n={r:F.r+d[0],c:F.c+d[1]},nt=cellAt(n.r,n.c);if(nt){F=n;paint();nt.parentElement.scrollIntoView({block:'nearest',inline:'nearest'})}return}
+  if(multi()&&(e.key==='Delete'||e.key==='Backspace')){e.preventDefault();fillRange(()=>'');return}
+  if(multi()&&e.key==='Escape'){F=A;paint();return}
+  let r=+i.dataset.r,c=+i.dataset.c;
+  if(e.key==='Enter'){e.preventDefault();i.dispatchEvent(new Event('change',{bubbles:true}));r+=e.shiftKey?-1:1}
+  else if(e.key==='ArrowDown')r++;else if(e.key==='ArrowUp')r--;
+  else if(e.key==='ArrowRight'&&i.selectionStart===i.value.length)c++;
+  else if(e.key==='ArrowLeft'&&i.selectionEnd===0)c--;
+  else if(e.key==='Escape'){const td=i.closest('td.c');i.value=(throws[td.dataset.p]||{})[td.dataset.k]||'';fit(i);return}
+  else return;
+  const n=$('grid').querySelector(`textarea[data-r="${r}"][data-c="${c}"]`);
+  if(n){e.preventDefault();n.focus();n.select()}
+});
+
+
+// multi-cell selection, copy, cut, paste (like a spreadsheet)
+const cellAt=(r,c)=>$('grid').querySelector(`textarea[data-r="${r}"][data-c="${c}"]`);
+const rc=t=>({r:+t.dataset.r,c:+t.dataset.c});
+const multi=()=>!!(A&&F&&(A.r!==F.r||A.c!==F.c));
+const bounds=()=>({r0:Math.min(A.r,F.r),r1:Math.max(A.r,F.r),c0:Math.min(A.c,F.c),c1:Math.max(A.c,F.c)});
+function paint(){for(const x of $('grid').querySelectorAll('td.rng'))x.classList.remove('rng');if(!multi())return;const b=bounds();for(let r=b.r0;r<=b.r1;r++)for(let c=b.c0;c<=b.c1;c++){const t=cellAt(r,c);if(t)t.parentElement.classList.add('rng')}}
+function applySets(sets){
+  if(!canWrite)return;const by={};
+  for(const[r,c,raw]of sets){const t=cellAt(r,c);if(!t)continue;const v=String(raw??'').replace(/\s+/g,' ').trim(),td=t.parentElement,pid=td.dataset.p,k=td.dataset.k;
+    if(((throws[pid]||{})[k]||'')===v)continue;(throws[pid]=throws[pid]||{})[k]=v;t.value=v;(by[pid]=by[pid]||{})[k]=v}
+  for(const pid in by){refreshRow(pid);saveObj(pid,by[pid])}
+  paint();
+}
+function fillRange(fn){const b=bounds(),sets=[];for(let r=b.r0;r<=b.r1;r++)for(let c=b.c0;c<=b.c1;c++)sets.push([r,c,fn(r,c)]);applySets(sets)}
+function rangeTSV(){const b=bounds(),rows=[];for(let r=b.r0;r<=b.r1;r++){const row=[];for(let c=b.c0;c<=b.c1;c++){const t=cellAt(r,c);row.push(t?t.value:'')}rows.push(row.join('\t'))}return rows.join('\n')}
+$('grid').addEventListener('mousedown',e=>{const td=e.target.closest('td.c');if(!td||e.button!==0)return;const p=rc(td.querySelector('textarea'));
+  if(e.shiftKey&&A){e.preventDefault();F=p;paint();return}
+  A=F=p;drag=true;paint()});
+$('grid').addEventListener('mouseover',e=>{if(!drag)return;const td=e.target.closest('td.c');if(!td)return;const p=rc(td.querySelector('textarea'));if(p.r!==F.r||p.c!==F.c){F=p;paint();const a=cellAt(A.r,A.c);if(a&&document.activeElement===a)a.setSelectionRange(a.value.length,a.value.length)}});
+addEventListener('mouseup',()=>{if(!drag)return;drag=false;if(multi()){const a=cellAt(A.r,A.c);if(a&&document.activeElement!==a)a.focus({preventScroll:true})}});
+$('grid').addEventListener('focusin',e=>{const t=e.target;if(t.tagName!=='TEXTAREA'||t.dataset.ev||drag)return;const p=rc(t);if(!(A&&A.r===p.r&&A.c===p.c)){A=F=p;paint()}});
+$('grid').addEventListener('copy',e=>{const t=e.target;if(t.tagName!=='TEXTAREA'||t.dataset.ev)return;
+  if(multi()){e.preventDefault();e.clipboardData.setData('text/plain',rangeTSV())}
+  else if(t.selectionStart===t.selectionEnd){e.preventDefault();e.clipboardData.setData('text/plain',t.value)}});
+$('grid').addEventListener('cut',e=>{const t=e.target;if(t.tagName!=='TEXTAREA'||t.dataset.ev)return;
+  if(multi()){e.preventDefault();e.clipboardData.setData('text/plain',rangeTSV());fillRange(()=>'')}
+  else if(t.selectionStart===t.selectionEnd&&canWrite){e.preventDefault();e.clipboardData.setData('text/plain',t.value);applySets([[+t.dataset.r,+t.dataset.c,'']])}});
+$('grid').addEventListener('paste',e=>{const t=e.target;if(t.tagName!=='TEXTAREA'||t.dataset.ev||!canWrite)return;
+  const txt=(e.clipboardData.getData('text/plain')||'').replace(/\r/g,'').replace(/\n+$/,'');
+  const g=txt.split('\n').map(l=>l.split('\t')),single=g.length===1&&g[0].length===1;
+  if(single&&!multi())return;
+  e.preventDefault();
+  if(single){const v=g[0][0];fillRange(()=>v);return}
+  const r0=multi()?bounds().r0:+t.dataset.r,c0=multi()?bounds().c0:+t.dataset.c,sets=[];
+  g.forEach((row,i)=>row.forEach((v,j)=>sets.push([r0+i,c0+j,v])));
+  A={r:r0,c:c0};F={r:r0+g.length-1,c:c0+Math.max(...g.map(x=>x.length))-1};
+  applySets(sets)});
+// navigation: two-week windows on the 1st and 16th, like the sheet tabs
+function setWin(d){A=F=null;winStart=d.getDate()<=15?new Date(d.getFullYear(),d.getMonth(),1):new Date(d.getFullYear(),d.getMonth(),16);if(winStart<START)winStart=new Date(START);render()}
+$('prev').onclick=()=>setWin(addD(winStart,-3));
+$('next').onclick=()=>setWin(addD(winStart,16));
+$('todayBtn').onclick=()=>setWin(new Date());
+const tab=g=>{$('vGrid').hidden=!g;$('bar').hidden=!g;$('vGuide').hidden=g;if(g)fitAll();$('tabGrid').setAttribute('aria-pressed',g);$('tabGuide').setAttribute('aria-pressed',!g)};
+$('tabGrid').onclick=()=>tab(true);$('tabGuide').onclick=()=>tab(false);
+$('dGuide').onclick=()=>{$('tabGuide').onclick();const s=$('dGuide').dataset.s,el=s&&document.getElementById('g-'+s);(el||$('vGuide')).scrollIntoView({behavior:'smooth'})};
+
+// roster
+const gOpts=v=>GROUPS.map(g=>`<option ${g===v?'selected':''}>${g}</option>`).join('');
+$('newGroup').innerHTML=gOpts('Group 1');
+function renderRoster(){
+  $('rlist').innerHTML=order().map(p=>`<div class="rrow" data-id="${esc(p.id)}"><input value="${esc(p.name)}" aria-label="Name"><select aria-label="Group">${gOpts(p.group)}</select><button aria-label="Remove ${esc(p.name)}">✕</button></div>`).join('');
+}
+$('rosterBtn').onclick=()=>{if(!canWrite){status('Only coaches with edit access can change the roster.',1);return}renderRoster();$('roster').showModal()};
+$('rClose').onclick=()=>$('roster').close();
+$('rlist').addEventListener('change',e=>{const row=e.target.closest('.rrow'),id=row.dataset.id,[n,g]=row.querySelectorAll('input,select');
+  const p=pitchers.find(x=>x.id===id);p.name=n.value.trim()||p.name;p.group=g.value;db.doc('pitchers/'+id).update({name:p.name,group:p.group});render()});
+$('rlist').addEventListener('click',e=>{if(e.target.tagName!=='BUTTON')return;const id=e.target.closest('.rrow').dataset.id,p=pitchers.find(x=>x.id===id);
+  p.hidden=true;db.doc('pitchers/'+id).update({hidden:true});renderRoster();render()});
+$('addP').onclick=async()=>{const n=$('newName').value.trim();if(!n)return;
+  const id=n.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'-'+Date.now().toString(36);
+  const p={name:n,group:$('newGroup').value,order:Date.now()};
+  $('newName').value='';
+  try{await db.doc('pitchers/'+id).set(p);await db.doc('throws/'+id).set({d:{}})}catch(e){status('Could not add that pitcher.',1)}
+};
+
+// guide content
+const ROUT=[['Low day',['Dynamic Warm Up','Recovery Protocol (Video)','Crossover Activation','Optional 15-20 Throws (Football/Baseball)','*Conditioning: your cell (usually Recovery or Tempo)']],
+ ['Mod day',['Dynamic Warm Up','Soft Tissue Prep','Crossover Activation','Feet Set Plyos','Catch Play (120 ft Max / RPE 7 Max)','Feet Moving Plyos / Command / Drill Package (Choose One)','*Conditioning: your cell (Speed, Primer or Tempo)','Gas Station (All 5, 1×10)']],
+ ['High day',['Dynamic Warm Up','Soft Tissue Prep','Armored Heat Pre','Crossover Activation','Feet Set Plyos','Catch Play (Preferred Distance)','Feet Moving Plyos (Intent Increase / Optional)','Pen / Game / Live ABs','*Conditioning: Flush bike (10 or 15 min, see your cell)','Crossover Recovery Eccentric','Gas Station (Top 3, 1×10)']]];
+$('routines').innerHTML=ROUT.map(([t,a])=>`<section><h3>${t}</h3><ol>${a.map(x=>x[0]==='*'?`<li class="cond">${x.slice(1)}</li>`:`<li>${x}</li>`).join('')}</ol></section>`).join('');
+const SESS=[
+ ['SPEED','Speed · 2 days a week. In season: Mon and Thu, before you lift','var(--pur)',[['Where','Grass or turf. Cones at 0, 30, 45, 60 and 120 ft.'],['What you do','Sprint warm-up, then starts, then flys. Starts: 2-point stance, explode out, sprint through the cone. Flys: build up for 60 ft, sprint the next 60 ft as fast as you can, then ease off.'],['Intent','100% on every rep. Relaxed face and hands.'],['Rest','Starts: walk back + 60 s. Flys: walk back + 2 min. You should not be breathing hard when you start the next rep.'],['Total time','About 20-25 min with the warm-up.'],['No field?','Assault bike: 6 × 6 s all-out from a rolling start, 90 s easy between.'],['Why','Top speed keeps your hamstrings ready for high speeds and trains you to put force into the ground fast, which carries over to velo.']],
+  [['Fall','4 × 30 ft starts, 3 × 60 ft fly'],['Winter','6 × 45 ft starts (2 two-point, 2 falling, 2 half-kneeling), 4 × 60 ft fly'],['Season','3 × 30 ft starts, 2 × 60 ft fly']]],
+ ['PRIMER','Primer · only the day before a pen or game','#f8cbad',[['What you do','Sprint warm-up, 3 × 30 ft starts from a 2-point stance, then 2 × 30 ft flys (build up 60 ft, sprint 30 ft).'],['Intent','Starts 85%: fast and sharp, not all-out. Flys about 95%. Finish fresher than you started.'],['Rest','Walk back between starts. 2 min before each fly.'],['Total time','About 12 min with the warm-up.'],['+MIN on your cell','Run the 2 flys at 100%. That is your weekly minimum of top speed.'],['No field?','Assault bike: 5 min easy with 3 × 5 s hard, 60 s easy between.'],['Why','Wakes up your legs for tomorrow without tiring you out.']]],
+ ['TEMPO','Tempo (opt) · optional','#bdd7ee',[['What you do','Run 300 ft down the long side of the field at 65%, walk 150 ft across the short side. That is 1 rep.'],['Intent','65%: smooth, about 16-18 s per 300 ft. Too out of breath to talk? Slow down.'],['Rest','The 150 ft walk (about 40 s).'],['Optional','Legs heavy? Skip it, or bike: 10 × 20 s moderate, 40 s easy.'],['+MIN on your cell','First do the sprint warm-up and 2 × 30 ft fly at 100% (60 ft build-up, 2 min rest).'],['Why','Aerobic base and blood flow for recovery, with no added stress.']],
+  [['Fall','8 × 300 ft (about 12 min)'],['Winter','10 × 300 ft (about 15 min)'],['Season','6 × 300 ft (about 10 min)']]],
+ ['FLUSH','Flush · High day, after you throw','#e2efda',[['What you do','Right after your pen, game or live ABs: assault bike at an easy pace, then 5 min of mobility. No running.'],['How long','10 min, or 15 min if you threw 45+ pitches. Your cell says which.'],['Intent','Easy, about 3 out of 10. You can hold a conversation.'],['Why','Flushes the legs and starts recovery from the outing.']]],
+ ['RECOVERY','Recovery · day after a pen or game','#cfe6e0',[['What you do','Assault bike at an easy pace. No running or sprinting today.'],['How long','10 min, or 15 min if you threw 45+ pitches yesterday.'],['Short pen?','After a short pen (30 pitches or fewer) you may get Speed or another session instead. Follow your cell.'],['Why','Moves blood through the legs so they recover before your next workday.']]],
+ ['AVAILABLE','Available · game day, ready to pitch','#ffd966',[['What it means','You are available to pitch in today\'s game.'],['Conditioning','None before the game. Stay fresh.'],['If you pitch','Flush bike after: 10 min easy, or 15 min if you threw 45+ pitches.'],['Day before','You get a Primer the day before, same as before a pen or start.']]],
+ ['OFF','Off · day off','#000',[['What you do','Nothing. Off day.']]],
+ ['NA','N/A','#555',[['What you do','You are on a rehab or special program. Ask your coach.']]]];
+$('sessions').innerHTML=SESS.map(([id,t,col,rows,ph])=>`<section class="sess" id="g-${id}" style="border-top-color:${col}"><h3>${t}</h3><dl>${rows.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl>${ph?`<div class="ph">${ph.map(([a,b])=>`<div><b>${a}</b>${b}</div>`).join('')}</div>`:''}</section>`).join('');
+
+// data
+setWin(new Date());
+(async()=>{
+  db=await claude.use('db');
+  if(!db){status('Saved data is not available here. Open the grid on claude.ai while signed in.',1);return}
+  const user=await claude.use('user');
+  try{const w=user?await user.can('data.write'):null;canWrite=w!==false}catch{canWrite=true}
+  let got=0;const to=setTimeout(()=>{if(got<2)status('Still loading. The grid may be out of date.',1)},10000);
+  db.collection('events').onSnapshot(s=>{const d=s.docs.find(x=>x.id==='all');events={...((d&&d.data().d)||{})};if(!document.activeElement||!document.activeElement.dataset||!document.activeElement.dataset.ev)render()},()=>{});
+  db.collection('pitchers').onSnapshot(s=>{
+    pitchers=s.docs.map(x=>({id:x.id,...x.data()}));
+    if(!(s.metadata&&s.metadata.fromCache))got|=1;if(got===3){clearTimeout(to);status(canWrite?'Saved automatically':'View only')}
+    for(const p of pitchers)if(!codes[p.id])compute(p.id);
+    render();
+    if($('roster').open)renderRoster();
+  },e=>status('Could not load the roster.',1));
+  db.collection('throws').onSnapshot(s=>{
+    const ch=typeof s.docChanges==='function'?s.docChanges():s.docs.map(doc=>({type:'modified',doc}));
+    for(const c of ch){const id=c.doc.id;if(c.type==='removed'){delete throws[id];continue}
+      const incoming={...(c.doc.data().d||{})};
+      throws[id]=incoming;compute(id)}
+    if(!(s.metadata&&s.metadata.fromCache))got|=2;if(got===3){clearTimeout(to);status(canWrite?'Saved automatically':'View only')}
+    if(ch.length>pitchers.length/2||!$('grid').querySelector('td.c'))render();else for(const c of ch)refreshRow(c.doc.id);
+  },e=>status('Could not load the grid.',1));
+})();
+}
+</script>
+</body></html>

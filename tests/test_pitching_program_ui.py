@@ -51,23 +51,29 @@ def test_who_can_fill_in_a_checklist(server):
     assert not _as(server, "o@lmu.edu", lambda: program.can_log(PID))
 
 
-def test_coach_gets_build_and_day_type_tools_pitcher_does_not(server):
-    coach = str(_as(server, "coach@lmu.edu", lambda: html.Div(program.panels(PID, is_coach=True))))
-    assert "prog-tpl-items" in coach and "prog-build" in coach
-    assert "prog-day-save" not in coach and "Edit this day" not in coach  # 2026-12-22 coaches
-    pitcher = str(_as(server, "p@lmu.edu", lambda: html.Div(program.panels(PID, is_coach=False))))
-    assert "prog-tpl-items" not in pitcher and "prog-build" not in pitcher and "prog-day-save" not in pitcher
-    assert "prog-calendar" in pitcher and f"{date.today():%B %Y}" in pitcher
+def test_the_pitching_grid_programs_the_week_so_no_build_or_day_type_tools(server):
+    """2026-12-28 coaches: the Pitching Grid replaces Build program and the
+    day-type dropdowns, for coaches too."""
+    for email, is_coach in (("coach@lmu.edu", True), ("p@lmu.edu", False)):
+        page = str(_as(server, email, lambda c=is_coach: html.Div(program.panels(PID, is_coach=c))))
+        for gone in ("prog-tpl-items", "prog-build", "prog-day-set", "prog-day-template",
+                     "prog-day-save", "Edit this day"):
+            assert gone not in page, (email, gone)
+        assert "prog-calendar" in page and "/pitching-grid/" in page
+        assert "Prev week" in page and "Next week" in page and "month" not in page.lower()
+        assert program.LOW_DAY_NOTE in page
 
 
-def test_calendar_is_a_month_monday_to_sunday(server):
+def test_week_plan_shows_one_week_monday_to_sunday(server):
     with server.app_context(), server.test_request_context():
-        out = str(program.calendar_view(PID, "2027-02-01", "2027-02-10"))
-        assert "February 2027" in out
-        cells = out.count("'type': 'prog-cell'")
-    assert cells == 28  # Feb 2027 starts on a Monday and ends on a Sunday
-    assert program.shift_month(date(2026, 12, 1), 1) == date(2027, 1, 1)
-    assert program.shift_month(date(2027, 1, 1), -1) == date(2026, 12, 1)
+        out = str(program.calendar_view(PID, "2027-02-03", "2027-02-10"))
+    assert "Week of Feb 1 – 7, 2027" in out
+    assert out.count("'type': 'prog-cell'") == 7
+    assert "'date': '2027-02-01'" in out and "'date': '2027-02-07'" in out
+    assert program.week_of(date(2027, 2, 3)) == date(2027, 2, 1)
+    with server.app_context(), server.test_request_context():
+        assert "Week of Dec 28 – Jan 3, 2027" in str(program.calendar_view(PID, "2026-12-30",
+                                                                          "2026-12-30"))
 
 
 def test_calendar_shows_day_types_work_and_progress(server):
@@ -108,11 +114,9 @@ def test_other_pitchers_see_a_read_only_checklist(server):
     assert all(b.disabled for b in boxes(other_arm))
 
 
-def test_nothing_planned_day_gives_coaches_only_the_day_type_picker(server):
+def test_nothing_planned_day_opens_nothing_for_anyone(server):
     later = (date.today() + timedelta(weeks=20)).isoformat()
-    out = str(_as(server, "coach@lmu.edu", lambda: program.day_view(PID, later, is_coach=True)))
-    assert "Nothing planned for this day." in out and "prog-day-set" in out
-    assert "prog-day-work" not in out and "Edit this day" not in out
+    assert _as(server, "coach@lmu.edu", lambda: program.day_view(PID, later, is_coach=True)) is None
     assert _as(server, "p@lmu.edu", lambda: program.day_view(PID, later, is_coach=False)) is None
 
 
@@ -165,7 +169,7 @@ def test_every_section_is_its_own_tab_in_meeting_order(server):
 
 def test_week_plan_drops_the_checklist_under_the_tapped_week(server):
     monday = P.monday_of(date.today())
-    window = monday.replace(day=1).isoformat()
+    window = monday.isoformat()
     with server.app_context():
         P.set_arm_feel(PID, date.today(), 2)
     shut = str(_as(server, "p@lmu.edu", lambda: program.calendar_view(
@@ -190,8 +194,7 @@ def test_off_days_and_empty_days_have_no_checklist(server):
                                                   ).items()
                    if P.get_template(d["template"], PID)["kind"] == "off")
     assert _as(server, "p@lmu.edu", lambda: program.day_view(PID, off, is_coach=False)) is None
-    coach = str(_as(server, "coach@lmu.edu", lambda: program.day_view(PID, off, is_coach=True)))
-    assert "Off day." in coach and "prog-day-set" in coach
+    assert _as(server, "coach@lmu.edu", lambda: program.day_view(PID, off, is_coach=True)) is None
 
 
 def _nav(client, cell_day, selected, is_open):
@@ -242,35 +245,77 @@ def test_day_nav_buttons_stay_on_the_page_when_no_day_is_open(server):
     assert all(out.count(f"id='{i}'") == 1 for i in ids)
 
 
-def test_coach_sets_one_pitchers_tuesday_to_off_without_rebuilding(server):
+def _post(client, input_id, value, states, prop="n_clicks"):
+    deps = client.get("/dash/splash_report/_dash-dependencies").get_json()
+    cb = next(d for d in deps if any(i["id"] == input_id for i in d["inputs"]))
+    body = {"output": cb["output"],
+            "outputs": [{"id": "prog-refresh", "property": "data"},
+                        {"id": "prog-status", "property": "children"}],
+            "inputs": [{"id": input_id, "property": prop, "value": value}],
+            "state": states, "changedPropIds": [f"{input_id}.{prop}"]}
+    return client.post("/dash/splash_report/_dash-update-component", json=body)
+
+
+def test_old_build_and_day_type_callbacks_are_gone(server):
+    import app.dashboards.splash_report.callbacks as cb_module  # noqa: F401
+    deps = _client(server, "coach@lmu.edu").get("/dash/splash_report/_dash-dependencies").get_json()
+    ids = {i["id"] for d in deps for i in d["inputs"]}
+    assert not ids & {"prog-build", "prog-day-set", "prog-tpl-save", "prog-tpl-name"}
+
+
+def test_arm_scale_reads_need_a_day_to_let_it_eat(server):
+    today = date.today().isoformat()
+    panel = str(_as(server, "p@lmu.edu", lambda: program.arm_panel(PID, today)))
+    assert "need a day" in panel and "let it eat" in panel
+    assert "Sore, tell coach" not in panel and "Great" not in panel and "= great" not in panel
+
+
+def test_pitcher_explains_a_rating_and_hovering_it_shows_the_note(server):
+    import app.dashboards.splash_report.callbacks as cb_module  # noqa: F401
+    day = date.today().isoformat()
+    states = [{"id": "splash-player", "property": "value", "value": PID},
+              {"id": "prog-selected", "property": "data", "value": day},
+              {"id": "prog-refresh", "property": "data", "value": 0}]
+    r = _post(_client(server, "o@lmu.edu"), "prog-arm-note", "not mine", states, "value")
+    assert "Only this pitcher or a coach" in r.get_data(as_text=True)
+    r = _post(_client(server, "p@lmu.edu"), "prog-arm-note", "  tight  after the pen ", states,
+              "value")
+    assert "Note saved." in r.get_data(as_text=True)
+    with server.app_context():
+        P.set_arm_feel(PID, day, 4)
+        assert P.read_log(PID, day)["arm_note"] == "tight after the pen"
+    panel = _as(server, "p@lmu.edu", lambda: program.arm_panel(PID, day))
+    rated = [b for b in panel.children[0].children[1].children if b.id["score"] == 4][0]
+    assert rated.title == "tight after the pen"
+    assert "tight after the pen" in str(panel.children[1])  # the trend dot's hover
+
+
+def test_a_one_or_two_on_a_high_day_makes_it_a_low_day_right_away(server):
     import app.dashboards.splash_report.callbacks as cb_module  # noqa: F401
     tue = P.monday_of(date.today()) + timedelta(days=1)
     with server.app_context():
-        before = P.read_days(PID, tue, tue)[tue.isoformat()]
-    assert before["template"] == "High" and before["work"]
-
-    def set_day(email):
-        c = _client(server, email)
-        deps = c.get("/dash/splash_report/_dash-dependencies").get_json()
-        cb = next(d for d in deps if any(i["id"] == "prog-day-set" for i in d["inputs"]))
-        body = {"output": cb["output"],
-                "outputs": [{"id": "prog-refresh", "property": "data"},
-                            {"id": "prog-status", "property": "children"}],
-                "inputs": [{"id": "prog-day-set", "property": "n_clicks", "value": 1}],
-                "state": [{"id": "prog-day-template", "property": "value", "value": "Off"},
-                          {"id": "splash-player", "property": "value", "value": PID},
-                          {"id": "prog-selected", "property": "data", "value": tue.isoformat()},
-                          {"id": "prog-refresh", "property": "data", "value": 0}],
-                "changedPropIds": ["prog-day-set.n_clicks"]}
-        return c.post("/dash/splash_report/_dash-update-component", json=body)
-
-    set_day("p@lmu.edu")  # a pitcher can't
-    with server.app_context():
         assert P.read_days(PID, tue, tue)[tue.isoformat()]["template"] == "High"
-    assert "set to Off" in set_day("coach@lmu.edu").get_data(as_text=True)
+    states = [{"id": "splash-player", "property": "value", "value": PID},
+              {"id": "prog-selected", "property": "data", "value": tue.isoformat()},
+              {"id": "prog-refresh", "property": "data", "value": 0}]
+    arm = {"score": 2, "type": "prog-arm"}
+    c = _client(server, "p@lmu.edu")
+    deps = c.get("/dash/splash_report/_dash-dependencies").get_json()
+    cb = next(d for d in deps if any('"prog-arm"' in i["id"] for i in d["inputs"]))
+    body = {"output": cb["output"],
+            "outputs": [{"id": "prog-refresh", "property": "data"},
+                        {"id": "prog-status", "property": "children"}],
+            "inputs": [[], [{"id": arm, "property": "n_clicks", "value": 1}]],
+            "state": states,
+            "changedPropIds": [json.dumps(arm, separators=(",", ":")) + ".n_clicks"]}
+    r = c.post("/dash/splash_report/_dash-update-component", json=body)
+    assert "is now a low day (was High)" in r.get_data(as_text=True)
     with server.app_context():
-        after = P.read_days(PID, tue, tue)[tue.isoformat()]
-        nxt = P.read_days(PID, tue + timedelta(days=3), tue + timedelta(days=3))
-    assert after["template"] == "Off" and after["work"] == before["work"]
-    assert after["week_type"] == before["week_type"]
-    assert next(iter(nxt.values()))["template"] == "High"  # Friday untouched
+        day = P.read_days(PID, tue, tue)[tue.isoformat()]
+        assert (day["template"], day["low_from"], day["planned"]) == ("Recovery", "High", "High")
+        assert P.checklist(PID, tue)["kind"] == "recovery"
+    out = str(_as(server, "p@lmu.edu", lambda: program.day_view(PID, tue.isoformat(),
+                                                               is_coach=False)))
+    assert "Moved to a low day." in out
+
+
