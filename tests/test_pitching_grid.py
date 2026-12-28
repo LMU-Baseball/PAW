@@ -250,7 +250,8 @@ def test_iron_den_is_coach_only_and_marked_proposed(app):
     page = c.get("/iron-den/").get_data(as_text=True)
     assert page.startswith("<!DOCTYPE html>") and "The Iron Den" in page
     assert "Not approved" in page and "device only" in page
-    assert page.index('class="pawbar"') < page.index("Not approved") < page.index("The Iron Den")
+    body = page[page.index("<body"):]
+    assert body.index('class="pawbar"') < body.index("Not approved") < body.index("The Iron Den")
     assert 'href="/pitching">← Pitching</a>' in page
     assert c.get("/iron-den/banner6.mp4").status_code == 200
     assert c.get("/iron-den/index.html").status_code == 404
