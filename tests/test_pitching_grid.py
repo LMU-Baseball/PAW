@@ -44,6 +44,7 @@ def app(tmp_path, monkeypatch):
                      trackman_id=PID if role == "player" else None,
                      player_type="pitcher" if role == "player" else None)
             u.set_password("password123")
+            u.mark_email_verified()
             db.session.add(u)
         db.session.commit()
     return application
