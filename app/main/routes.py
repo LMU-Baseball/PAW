@@ -19,7 +19,9 @@ def index():
 @main_bp.route("/pitching")
 @login_required
 def pitching():
-    return render_template("main/pitching_hub.html", user=current_user)
+    from app.data import arm_care
+    show_rehab = current_user.is_coach or arm_care.in_rehab(current_user)
+    return render_template("main/pitching_hub.html", user=current_user, show_rehab=show_rehab)
 
 
 @main_bp.route("/hitting")

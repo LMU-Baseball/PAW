@@ -14,6 +14,9 @@
   {"title": "The Forge", "desc": "Your training channel: upload bullpen video and talk it through with the coaches.", "href": url_for('forge.index')},
   {"title": "Top Gun", "desc": "Pitcher Velocity Leaderboard", "href": "/dash/velo_board/"}
 ] %}
+{% if show_rehab %}
+  {% set cards = cards + [{"title": "Lions Arm Care", "desc": "Rehab throwing plans and arm check-ins before and after throwing. Coaches and pitchers in the rehab group only.", "href": "/rehab/"}] %}
+{% endif %}
 {% if user.is_coach %}
   {% set cards = cards + [{"title": "The Iron Den", "desc": "Pitcher lifting: check in, today's lift, trends and testing.", "href": "/iron-den/"}] %}
   {% set cards = cards + [{"title": "Inventory", "desc": "Equipment on hand: quantity, condition, and how many we need. Coaches only.", "href": "/dash/inventory/"}] %}
