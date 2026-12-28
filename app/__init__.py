@@ -82,6 +82,9 @@ def create_app(config_object=Config) -> Flask:
     from app.pitching_grid.routes import grid_bp
     server.register_blueprint(grid_bp)
 
+    from app.iron_den.routes import iron_bp
+    server.register_blueprint(iron_bp)
+
     from app.auth.access import register_recruit_guard
     register_recruit_guard(server)
 

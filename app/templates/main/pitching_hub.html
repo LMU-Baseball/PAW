@@ -15,6 +15,7 @@
   {"title": "Top Gun", "desc": "Pitcher Velocity Leaderboard", "href": "/dash/velo_board/"}
 ] %}
 {% if user.is_coach %}
+  {% set cards = cards + [{"title": "The Iron Den (proposed)", "desc": "Sean's proposed lifting app, for coaches to review. Not approved and not shared with players.", "href": "/iron-den/"}] %}
   {% set cards = cards + [{"title": "Inventory", "desc": "Equipment on hand: quantity, condition, and how many we need. Coaches only.", "href": "/dash/inventory/"}] %}
 {% endif %}
 {# Coaches asked for the Pitching Grid at the start of the bottom row (three
