@@ -25,7 +25,8 @@ def bullpen_report(pitcher_id, session_date):
         return report_view.empty("No bullpen sessions in this date range.")
     if session_date == selectors.ALL_SESSIONS:
         return report_view.empty("Pick one session to see its bullpen report.")
-    return report_view.report_view(*report_view.bullpen_urls(pitcher_id, session_date))
+    return report_view.report_view(*report_view.bullpen_urls(pitcher_id, session_date),
+                                   print_view=True)
 
 
 def register_callbacks(dash_app) -> None:

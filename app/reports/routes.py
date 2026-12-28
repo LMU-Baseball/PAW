@@ -49,6 +49,12 @@ _NO_REPORT = ("<!DOCTYPE html><html><body style=\"font-family:Arial,sans-serif;"
               "color:#555;padding:24px\">{}</body></html>")
 
 
+# The page is already one 8 x 10 in sheet (@page in dark_report.css), so the
+# print view is the same page with the print dialog opened for it.
+_PRINT_ON_LOAD = ("<script>window.addEventListener('load', function () "
+                  "{ setTimeout(function () { window.print(); }, 300); });</script>")
+
+
 def _report_page(build, *args, empty: str) -> Response:
     """The report as a web page, for Game Center and the Bullpen Dashboard to
     show in place (2026-12-22 coaches: the report opens on the page, with a
@@ -57,6 +63,8 @@ def _report_page(build, *args, empty: str) -> Response:
         body, status = build(*args), 200
     except ReportDataError:
         body, status = _NO_REPORT.format(empty), 404
+    if status == 200 and request.args.get("print") == "1":
+        body = body.replace("</body>", _PRINT_ON_LOAD + "</body>", 1)
     resp = Response(body, status=status, mimetype="text/html")
     resp.headers["X-Frame-Options"] = "SAMEORIGIN"
     resp.headers["Content-Security-Policy-Report-Only"] = "frame-ancestors 'self'"

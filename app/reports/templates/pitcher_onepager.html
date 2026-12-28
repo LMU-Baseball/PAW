@@ -92,7 +92,7 @@
       <div class="panel" style="flex: 1; display: flex; flex-direction: column;">
         <div class="panel-t">PITCH RESULTS</div><div class="panel-sub">PITCHER VIEW</div>
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; flex: 1; min-height: 0;">
-          {% for label, svg in [("VS RHH", charts.zone_rhh), ("VS LHH", charts.zone_lhh)] %}
+          {% for label, svg in [("VS LHH", charts.zone_lhh), ("VS RHH", charts.zone_rhh)] %}
           <div class="zone-box"><div class="zone-t">{{ label }}</div><div class="fit">{{ svg|safe }}</div></div>
           {% endfor %}
         </div>

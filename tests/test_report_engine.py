@@ -131,6 +131,8 @@ def test_build_html_renders_onepager_sections():
                   "PROCESS METRICS", "PITCH USAGE", "OVERALL", "MOVEMENT PLOT",
                   "PITCH RESULTS", "VS RHH", "VS LHH", "Whiff", "Barrel"):
         assert token in html
+    # 2026-12-28 coaches: pitch results read left-handed hitters on the left.
+    assert html.index("VS LHH") < html.index("VS RHH")
     assert html.count("<svg") >= 7  # 4 usage donuts, movement, 2 zones
     assert html.count("data:image/png;base64,") >= 2  # lion + LMU logos
     assert "built-in method" not in html

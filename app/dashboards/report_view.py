@@ -33,15 +33,27 @@ def _link(text: str, href: str, color: str) -> html.A:
                          "display": "inline-block"})
 
 
-def report_view(page_url: str, pdf_url: str, *, extra: list | None = None) -> html.Div:
+def print_url(page_url: str) -> str:
+    return page_url + "?print=1"
+
+
+def report_view(page_url: str, pdf_url: str, *, extra: list | None = None,
+                print_view: bool = False) -> html.Div:
     """The report page in a frame, then Download PDF (plus any `extra` links).
     On a screen narrower than the page, shell.py's fit script scales the whole
-    frame down to the screen's width (2026-12-26, Brad: no sideways scroll)."""
+    frame down to the screen's width (2026-12-26, Brad: no sideways scroll).
+    `print_view` adds a Print view button: the one page in a popup window that
+    opens the browser's print dialog (2026-12-28 coaches, Bullpen Dashboard)."""
     frame = html.Iframe(src=page_url, title="Report", className="paw-report-frame", style={
         "width": f"{_PAGE_W}px", "height": f"{_PAGE_H}px", "border": "1px solid #ddd",
         "borderRadius": "6px", "background": "#fff", "display": "block",
         "transformOrigin": "0 0"})
     buttons = [_link("Download PDF", pdf_url, CRIMSON)]
+    if print_view:
+        buttons.append(html.A("Print view", href=print_url(page_url), target="_blank",
+                              rel="noopener", className="paw-report-print",
+                              style={**_btn_style(BLUE), "textDecoration": "none",
+                                     "display": "inline-block"}))
     buttons += [_link(text, href, BLUE) for text, href in extra or []]
     return html.Div([
         html.Div(frame, className="paw-report-fit", **{"data-page-w": _PAGE_W, "data-page-h": _PAGE_H},

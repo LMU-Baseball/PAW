@@ -72,6 +72,10 @@ _INDEX_STRING = """<!DOCTYPE html>
   .paw-dash-row {
     display: grid;
     grid-template-areas: "sidebar filters" "sidebar content";
+    /* With little in the content row (no outings, an empty tab) the tall
+       sidebar used to stretch the filters row, opening a big gap above the
+       tabs (2026-12-28 coaches). Extra height goes to the content row. */
+    grid-template-rows: auto 1fr;
     align-items: start;
     gap: 16px;
     padding: 16px;
@@ -316,6 +320,13 @@ _INDEX_STRING = """<!DOCTYPE html>
     new MutationObserver(scan).observe(document.documentElement, {childList: true, subtree: true});
     window.addEventListener("resize", scan);
   })();
+  /* Print view opens the one-page report in its own small window. */
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest("a.paw-report-print");
+    if (!a) return;
+    var w = window.open(a.href, "paw-print", "width=820,height=1000");
+    if (w) { e.preventDefault(); w.focus(); }
+  });
   document.addEventListener("click", function (e) {
     document.querySelectorAll("details.paw-menu[open]").forEach(function (d) {
       if (!d.contains(e.target)) d.removeAttribute("open");
