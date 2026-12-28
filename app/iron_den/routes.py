@@ -31,7 +31,8 @@ def page_html() -> str:
     and a review note."""
     body = (SOURCE / "index.html").read_text(encoding="utf-8")
     bar = render_template("partials/paw_bar.html", back_href="/pitching",
-                          back_label="← Pitching")
+                          back_label="← Pitching", home_href="#home",
+                          home_label="Iron Den home")
     note = ('<div style="background:#ab0e2e;color:#fff;font:600 13px/1.3 Barlow,system-ui,'
             f'sans-serif;padding:6px 12px;text-align:center">{REVIEW_NOTE}</div>')
     return ('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'

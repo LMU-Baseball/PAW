@@ -222,7 +222,7 @@ def test_the_grid_sits_under_the_paw_header(app):
     bar = html.index('class="pawbar"')
     assert html.index("<body>") < bar < html.index("<header>")
     assert 'href="/pitching">← Pitching</a>' in html and "Log out" in html
-    assert 'class="btn" href' not in html
+    assert 'class="btn" href' not in html and 'class="pawbar-back pawbar-home"' not in html
 
 
 def _hub_titles(app, email):
@@ -253,5 +253,6 @@ def test_iron_den_is_coach_only_and_marked_proposed(app):
     body = page[page.index("<body"):]
     assert body.index('class="pawbar"') < body.index("Not approved") < body.index("The Iron Den")
     assert 'href="/pitching">← Pitching</a>' in page
+    assert 'href="#home">Iron Den home</a>' in page
     assert c.get("/iron-den/banner6.mp4").status_code == 200
     assert c.get("/iron-den/index.html").status_code == 404
