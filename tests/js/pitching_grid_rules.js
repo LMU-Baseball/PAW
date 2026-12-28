@@ -2,7 +2,8 @@
 // <script> at run time, not retyped) on the schedules in argv[3] (JSON
 // {pitcher: {iso: text}}) and prints {pitcher: {iso: [code, rx]}}.
 const fs = require("fs");
-const html = fs.readFileSync(process.argv[2], "utf8");
+// Line endings depend on how git checked the file out.
+const html = fs.readFileSync(process.argv[2], "utf8").replace(/\r\n/g, "\n");
 const grab = (re) => { const m = html.match(re); if (!m) throw new Error("not found: " + re); return m[0]; };
 function block(name) {
   const i = html.indexOf("function " + name + "(");
