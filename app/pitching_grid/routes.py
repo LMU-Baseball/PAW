@@ -6,7 +6,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from flask import Blueprint, Response, abort, jsonify, request, send_from_directory
+from flask import (Blueprint, Response, abort, jsonify, render_template, request,
+                   send_from_directory)
 from flask_login import current_user, login_required
 from flask_wtf.csrf import CSRFError, generate_csrf, validate_csrf
 from markupsafe import Markup
@@ -38,15 +39,19 @@ def _is_coach() -> bool:
 
 
 def page_html() -> str:
-    """Sean's page with the PAW bridge loaded ahead of its own script."""
+    """Sean's page with the PAW bridge loaded ahead of its own script and the
+    PAW header above his."""
     html = (SOURCE / "index.html").read_text(encoding="utf-8")
     cfg = json.dumps({"csrf": generate_csrf(), "can_write": _is_coach(),
-                      "api": "/pitching-grid/api", "back": "/pitching"})
+                      "api": "/pitching-grid/api"})
     inject = Markup(f'<script>window.PAW_GRID={cfg};</script>'
                     '<script src="/pitching-grid/paw-bridge.js"></script>')
-    if "</head>" not in html:
-        raise RuntimeError("Pitching Grid source has no </head>")
-    return html.replace("</head>", str(inject) + "</head>", 1)
+    if "</head>" not in html or "<body>" not in html:
+        raise RuntimeError("Pitching Grid source has no </head> or <body>")
+    bar = render_template("partials/paw_bar.html", back_href="/pitching",
+                          back_label="← Pitching")
+    html = html.replace("</head>", str(inject) + "</head>", 1)
+    return html.replace("<body>", "<body>" + bar, 1)
 
 
 @grid_bp.route("/")

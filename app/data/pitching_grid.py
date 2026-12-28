@@ -206,7 +206,17 @@ def _roster(season=None) -> list[dict]:
         df = pitching_caps.lmu_pitchers(season)
     except Exception:  # noqa: BLE001 -- the warehouse being down must not blank the grid
         return []
-    return [{"id": str(int(r.PitcherId)), "name": str(r.Pitcher)} for r in df.itertuples()]
+    rows = [(str(int(r.PitcherId)), str(r.Pitcher)) for r in df.itertuples()]
+    return [{"id": pid, "name": grid_name(full, [f for _, f in rows])} for pid, full in rows]
+
+
+def grid_name(full: str, everyone: list[str]) -> str:
+    """Sean's grid lists pitchers by last name; "Last, First" from the roster
+    keeps the first initial only when two pitchers share a last name."""
+    last, _, first = full.partition(",")
+    last, first = last.strip(), first.strip()
+    twins = sum(1 for f in everyone if f.partition(",")[0].strip() == last)
+    return f"{last} {first[:1]}." if twins > 1 and first else last
 
 
 def pitchers(season=None) -> list[dict]:

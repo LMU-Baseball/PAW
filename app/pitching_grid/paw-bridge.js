@@ -152,16 +152,6 @@
     }
   };
 
-  // A way back to PAW, in the page's own button style.
-  document.addEventListener("DOMContentLoaded", function () {
-    var h = document.querySelector("header");
-    if (!h || !cfg.back) return;
-    var a = document.createElement("a");
-    a.className = "btn"; a.href = cfg.back; a.textContent = "← Pitching";
-    a.style.cssText = "text-decoration:none;display:inline-flex;align-items:center";
-    h.insertBefore(a, h.firstChild);
-  });
-
   var user = {can: function (what) { return Promise.resolve(what === "data.write" ? !!cfg.can_write : false); }};
   window.claude = {use: function (what) {
     return Promise.resolve(what === "db" ? db : what === "user" ? user : null);

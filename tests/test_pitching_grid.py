@@ -187,7 +187,7 @@ def test_everyone_signed_in_sees_the_grid_only_coaches_change_it(app):
     assert player.c.get("/pitching-grid/lion.png").status_code == 200
     assert player.c.get("/pitching-grid/index.html").status_code == 404
     state = player.c.get("/pitching-grid/api/state").get_json()
-    assert [p["name"] for p in state["pitchers"]] == ["Sandbox, Sam", "Placeholder, Pat"]
+    assert [p["name"] for p in state["pitchers"]] == ["Sandbox", "Placeholder"]
     assert player.post("/pitching-grid/api/throws",
                        {"id": str(PID), "d": {"2026-12-08": "High"}}).status_code == 403
     coach = Client(app, "coach@lmu.edu")
@@ -211,6 +211,26 @@ def test_recruits_cannot_open_the_grid(app):
     assert r.status_code == 302 and "/forge" in r.headers["Location"]
 
 
-def test_pitching_hub_has_the_grid_for_everyone(app):
+def test_rows_show_last_names_with_an_initial_only_for_shared_last_names():
+    everyone = ["Moreno, Matthew", "Moreno, Luis", "Giesen, Corbin"]
+    assert [G.grid_name(n, everyone) for n in everyone] == ["Moreno M.", "Moreno L.", "Giesen"]
+
+
+def test_the_grid_sits_under_the_paw_header(app):
+    html = Client(app, "p@lmu.edu").page.get_data(as_text=True)
+    bar = html.index('class="pawbar"')
+    assert html.index("<body>") < bar < html.index("<header>")
+    assert 'href="/pitching">← Pitching</a>' in html and "Log out" in html
+    assert 'class="btn" href' not in html
+
+
+def _hub_titles(app, email):
+    page = Client(app, email).c.get("/pitching").get_data(as_text=True)
+    return re.findall(r'class="module"[^>]*>\s*<h3>([^<]+)</h3>', page)
+
+
+def test_pitching_hub_has_the_grid_for_everyone_first_on_the_bottom_row(app):
     for email in ("p@lmu.edu", "coach@lmu.edu"):
-        assert "/pitching-grid/" in Client(app, email).c.get("/pitching").get_data(as_text=True)
+        titles = _hub_titles(app, email)
+        at = titles.index("Pitching Grid")
+        assert at % 3 == 0 and at >= len(titles) - 3, titles
