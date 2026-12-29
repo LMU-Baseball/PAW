@@ -177,3 +177,32 @@ def test_report_frame_is_marked_to_fit_the_screen():
     assert wrap.className == "paw-report-fit" and "overflowX" not in wrap.style
     assert wrap.to_plotly_json()["props"]["data-page-w"] == 768
     assert ".paw-report-fit" in index_string() and "scale(" in index_string()
+
+
+def test_bullpen_print_view_opens_the_one_page_with_the_print_dialog(app_ctx):
+    from flask_login import login_user
+    from app.dashboards.bullpen import callbacks as bp_cb
+    from app.dashboards.pitching import callbacks as pit_cb
+    from app.dashboards.shell import index_string
+    with app_ctx.test_request_context("/"):
+        login_user(User.query.filter_by(email="c@lmu.edu").one())
+        bp = str(bp_cb.bullpen_report(1, "2026-12-01"))
+        assert "/reports/bullpen/1/2026-12-01.html?print=1" in bp and "paw-report-print" in bp
+        assert "paw-report-print" not in str(pit_cb.postgame_report(1, "g1"))
+    assert "a.paw-report-print" in index_string() and "window.open" in index_string()
+    client = app_ctx.test_client()
+    _login(client, "c@lmu.edu")
+    with patch("app.reports.bullpen_report._build_html", return_value="<html><body>bp</body></html>"):
+        plain = client.get("/reports/bullpen/1/2026-12-01.html").get_data(as_text=True)
+        printed = client.get("/reports/bullpen/1/2026-12-01.html?print=1").get_data(as_text=True)
+    assert "window.print" not in plain
+    assert "window.print" in printed and printed.endswith("</body></html>")
+
+
+def test_dashboard_grid_gives_spare_height_to_the_content_row():
+    """With no outings the tall player card used to stretch the filters row
+    and push the tabs far down the page (2026-12-28 coaches)."""
+    from app.dashboards.shell import index_string
+    css = index_string()
+    row = css[css.index(".paw-dash-row {"):]
+    assert "grid-template-rows: auto 1fr;" in row[:row.index("}")]
