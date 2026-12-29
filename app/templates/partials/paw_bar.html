@@ -20,6 +20,7 @@
     color: #fff; white-space: nowrap; }
   .pawbar-back { color: #fff !important; text-decoration: underline !important; font-size: 14px;
     margin-left: 18px; font-family: system-ui, sans-serif; }
+  .pawbar-home { font-weight: 600; }
   .pawbar-menu { position: relative; }
   .pawbar-menu > summary { list-style: none; cursor: pointer; width: 42px; height: 42px; border-radius: 6px;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; }
@@ -37,13 +38,15 @@
     background: none; border: none; border-radius: 0; min-height: 0; cursor: pointer; }
   .pawbar-panel a:hover, .pawbar-panel button:hover { background: #f5f5f5; color: #9A0021 !important; }
   .pawbar-logout { border-top: 1px solid #eee; margin-top: 4px !important; }
-  @media (max-width: 720px) { .pawbar { padding: 0 14px; } .pawbar-word { font-size: 22px; } }
+  @media (max-width: 720px) { .pawbar { padding: 0 14px; } .pawbar-word { font-size: 22px; }
+    .pawbar-back { margin-left: 12px; } }
   @media print { .pawbar { display: none !important; } }
 </style>
 <div class="pawbar">
   <div class="pawbar-left">
     <a class="pawbar-brand" href="/"><img src="/static/reports/lmu.png" alt="LMU"><span class="pawbar-word">The Paw</span></a>
     <a class="pawbar-back" href="{{ back_href }}">{{ back_label }}</a>
+    {% if home_href %}<a class="pawbar-back pawbar-home" href="{{ home_href }}">{{ home_label }}</a>{% endif %}
   </div>
   {% if current_user.is_authenticated %}
   <details class="pawbar-menu">
