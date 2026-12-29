@@ -17,5 +17,9 @@
 {% if user.is_coach %}
   {% set cards = cards + [{"title": "Inventory", "desc": "Equipment on hand: quantity, condition, and how many we need. Coaches only.", "href": "/dash/inventory/"}] %}
 {% endif %}
+{# Coaches asked for the Pitching Grid at the start of the bottom row (three
+   columns), whichever cards that person sees. #}
+{% set at = (cards|length // 3) * 3 %}
+{% set cards = cards[:at] + [{"title": "Pitching Grid", "desc": "The staff throwing calendar: each day's workload and conditioning. It fills every pitcher's Week Plan on Built on the Bluff.", "href": "/pitching-grid/"}] + cards[at:] %}
 {{ card_grid(cards) }}
 {% endblock %}

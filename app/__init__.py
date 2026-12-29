@@ -66,6 +66,7 @@ def create_app(config_object=Config) -> Flask:
     from app.data import forge_digest  # noqa: F401  (registers digest tables)
     from app.data import paw_weekly  # noqa: F401  (registers weekly-summary tables)
     from app.data import pitching_program  # noqa: F401  (registers program tables)
+    from app.data import pitching_grid  # noqa: F401  (registers Pitching Grid tables)
 
     from app.auth.routes import auth_bp
     from app.main.routes import main_bp
@@ -77,6 +78,9 @@ def create_app(config_object=Config) -> Flask:
 
     from app.forge.routes import forge_bp
     server.register_blueprint(forge_bp)
+
+    from app.pitching_grid.routes import grid_bp
+    server.register_blueprint(grid_bp)
 
     from app.auth.access import register_recruit_guard
     register_recruit_guard(server)
@@ -110,6 +114,8 @@ def create_app(config_object=Config) -> Flask:
         ensure_user_columns()
         from app.data.forge import ensure_columns as ensure_forge_columns
         ensure_forge_columns()
+        from app.data.pitching_program import ensure_columns as ensure_program_columns
+        ensure_program_columns()
         from app.data.practice_plans import seed_plans
         seed_plans()
         # Provision shared logins from env vars when present (lets a shell-less

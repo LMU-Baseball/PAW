@@ -21,12 +21,23 @@ from datetime import date, datetime, timedelta, timezone
 
 from app.extensions import db
 
-KINDS = ("velo", "moderate", "recovery", "off")
-KIND_LABELS = {"velo": "High", "moderate": "Moderate", "recovery": "Recovery", "off": "Off"}
+KINDS = ("velo", "moderate", "recovery", "off", "special")
+KIND_LABELS = {"velo": "High", "moderate": "Moderate", "recovery": "Recovery", "off": "Off",
+               "special": "Rehab / special"}
 # The mockup's day colors. Velo is the brand crimson.
 # 2026-12-22 coaches: yellow = Moderate, green = High, red = Recovery.
-KIND_COLORS = {"velo": "#3E9B5B", "moderate": "#D9A520", "recovery": "#9A0021", "off": "#8A8A8A"}
+# "special" is a Pitching Grid day with no code word (a rehab plan): brand blue.
+KIND_COLORS = {"velo": "#3E9B5B", "moderate": "#D9A520", "recovery": "#9A0021", "off": "#8A8A8A",
+               "special": "#0076A5"}
 ARM_FEEL = (1, 2, 3, 4, 5)
+ARM_FEEL_ENDS = ("need a day", "let it eat")
+# 2026-12-28 coaches: a 1 or 2 on a Moderate or High day turns that day into a
+# low day straight away. Whether a later 3+ should turn it back is still open
+# with the coaches, so nothing turns it back yet.
+LOW_DAY_SCORES = (1, 2)
+LOW_DAY_FROM_KINDS = ("velo", "moderate")
+LOW_DAY_TEMPLATE = "Recovery"
+ARM_NOTE_MAX = 300
 WORK_SECTION = "Sprint & Lift"
 
 
@@ -87,6 +98,9 @@ DEFAULT_TEMPLATES: dict[str, dict] = {
         "Crossover Activation", "Optional 15-20 Throws (Football/Baseball)",
         "Hold Runners/Looks (10 reps)"])},
     "Off": {"kind": "off", "items": []},
+    # A Pitching Grid day with no code word, e.g. a rehab throwing plan. The
+    # grid cell's text is the plan; there is no built-in checklist.
+    "Rehab / special": {"kind": "special", "items": []},
 }
 
 LIFT_A = "Lift A · Lower strength-speed"
@@ -141,6 +155,20 @@ class ProgramLog(db.Model):
     checks = db.Column(db.Text, nullable=False, default="[]")
     updated_at = db.Column(db.DateTime)
     updated_by = db.Column(db.Integer)
+    # Added 2026-12-28 (ensure_columns): the pitcher's note on their rating,
+    # and the day type a low arm-feel rating moved the day off of.
+    arm_note = db.Column(db.Text)
+    low_from = db.Column(db.String(48))
+
+
+def ensure_columns(engine=None) -> None:
+    """Columns added after program_logs shipped (create_all never alters a
+    table that already exists on Lightsail)."""
+    from app.extensions import add_missing_columns
+    add_missing_columns(engine or db.engine, [
+        ("program_logs", "arm_note", "arm_note TEXT"),
+        ("program_logs", "low_from", "low_from VARCHAR(48)"),
+    ])
 
 
 def _now() -> datetime:
@@ -303,16 +331,38 @@ def program_end(player_id) -> date | None:
         ProgramDay.player_id == int(player_id)).scalar()
 
 
-def _day_dict(row: ProgramDay) -> dict:
-    return {"date": row.day.isoformat(), "template": row.template, "week_type": row.week_type,
-            "work": (row.work or "").splitlines(), "note": row.note or ""}
+def _day_dict(row: ProgramDay, low_from: str | None = None) -> dict:
+    """A planned day. A day a low arm-feel rating moved shows as the low day,
+    with the day type it was planned as in `low_from`."""
+    return {"date": row.day.isoformat(),
+            "template": LOW_DAY_TEMPLATE if low_from else row.template,
+            "planned": row.template, "low_from": low_from or None,
+            "week_type": row.week_type, "work": (row.work or "").splitlines(),
+            "note": row.note or ""}
+
+
+def _lowered(player_id, first, last) -> dict[str, str]:
+    rows = ProgramLog.query.filter(ProgramLog.player_id == int(player_id),
+                                   ProgramLog.day >= _day(first), ProgramLog.day <= _day(last),
+                                   ProgramLog.low_from.isnot(None)).all()
+    return {r.day.isoformat(): r.low_from for r in rows}
+
+
+def _low_from(row: ProgramDay, lowered: dict[str, str]) -> str | None:
+    """The day still reads as the low day only while it is planned as a
+    Moderate or High day: a coach re-planning it Off (or as a low day) wins."""
+    was = lowered.get(row.day.isoformat())
+    if not was or get_template(row.template, row.player_id)["kind"] not in LOW_DAY_FROM_KINDS:
+        return None
+    return row.template
 
 
 def read_days(player_id, first, last) -> dict[str, dict]:
     rows = ProgramDay.query.filter(ProgramDay.player_id == int(player_id),
                                    ProgramDay.day >= _day(first),
                                    ProgramDay.day <= _day(last)).all()
-    return {r.day.isoformat(): _day_dict(r) for r in rows}
+    low = _lowered(player_id, first, last) if rows else {}
+    return {r.day.isoformat(): _day_dict(r, _low_from(r, low)) for r in rows}
 
 
 def week_number(player_id, day) -> int | None:
@@ -336,13 +386,14 @@ def checklist(player_id, day) -> dict | None:
     row = db.session.get(ProgramDay, (int(player_id), _day(day)))
     if row is None:
         return None
-    tpl = get_template(row.template, player_id)
+    plan = _day_dict(row, _low_from(row, _lowered(player_id, day, day)))
+    tpl = get_template(plan["template"], player_id)
     items = list(tpl["items"]) + [_work_item(w) for w in (row.work or "").splitlines()
                                   if w.strip()]
     sections: dict[str, list] = {}
     for it in items:
         sections.setdefault(it["section"], []).append({**it, "keys": box_keys(it)})
-    return {**_day_dict(row), "kind": tpl["kind"], "sections": sections,
+    return {**plan, "kind": tpl["kind"], "sections": sections,
             "total": sum(len(box_keys(it)) for it in items)}
 
 
@@ -353,6 +404,8 @@ def box_keys(item: dict) -> list[str]:
 def read_log(player_id, day) -> dict:
     row = db.session.get(ProgramLog, (int(player_id), _day(day)))
     return {"arm_feel": row.arm_feel if row else None,
+            "arm_note": (row.arm_note or "") if row else "",
+            "low_from": row.low_from if row else None,
             "checks": set(json.loads(row.checks or "[]")) if row else set()}
 
 
@@ -376,14 +429,34 @@ def toggle_box(player_id, day, key: str, updated_by=None) -> bool:
     return now_on
 
 
-def set_arm_feel(player_id, day, score, updated_by=None) -> None:
+def set_arm_feel(player_id, day, score, updated_by=None) -> str | None:
+    """Rate (or, tapping the same score again, un-rate) a day's arm feel.
+    A 1 or 2 on a Moderate or High day moves that day to a low day; returns
+    the day type it moved off of when that just happened."""
     score = int(score)
     if score not in ARM_FEEL:
         raise ValueError("Arm feel is 1 to 5.")
     row = _log_row(player_id, day)
     row.arm_feel = None if row.arm_feel == score else score
+    lowered = None
+    if row.arm_feel in LOW_DAY_SCORES and not row.low_from:
+        planned = db.session.get(ProgramDay, (int(player_id), _day(day)))
+        if planned is not None and get_template(planned.template, player_id)["kind"] \
+                in LOW_DAY_FROM_KINDS:
+            row.low_from = lowered = planned.template
     row.updated_at, row.updated_by = _now(), updated_by
     db.session.commit()
+    return lowered
+
+
+def set_arm_note(player_id, day, note, updated_by=None) -> str:
+    """The pitcher's optional note on a day's rating ("" clears it)."""
+    text = " ".join(str(note or "").split())[:ARM_NOTE_MAX]
+    row = _log_row(player_id, day)
+    row.arm_note = text or None
+    row.updated_at, row.updated_by = _now(), updated_by
+    db.session.commit()
+    return text
 
 
 def progress(player_id, first, last) -> dict[str, tuple[int, int]]:
@@ -400,6 +473,14 @@ def progress(player_id, first, last) -> dict[str, tuple[int, int]]:
         done = logs.get(iso, set())
         out[iso] = (sum(1 for k in keys if k in done), len(keys))
     return out
+
+
+def arm_notes(player_id, first, last) -> dict[str, str]:
+    """{iso date: note} for the rated days in [first, last] that have one."""
+    rows = ProgramLog.query.filter(ProgramLog.player_id == int(player_id),
+                                   ProgramLog.day >= _day(first), ProgramLog.day <= _day(last),
+                                   ProgramLog.arm_note.isnot(None)).all()
+    return {r.day.isoformat(): r.arm_note for r in rows if r.arm_note}
 
 
 def arm_feel_log(player_id, first, last) -> dict[str, int]:

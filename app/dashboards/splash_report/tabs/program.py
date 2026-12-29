@@ -1,24 +1,27 @@
-"""Built on the Bluff's Week Plan tab: the pitcher's program calendar (weeks
-of A/B days), arm feel always on top, and the checklist for a tapped day
-dropping open under that day's week (2026-12-22 coaches: Day Plan and Calendar
-merged into one Week Plan tab).
+"""Built on the Bluff's Week Plan tab: one week of the pitcher's program, arm
+feel always on top, and the checklist for a tapped day dropping open under the
+week (2026-12-22 coaches: Day Plan and Calendar merged into one Week Plan tab;
+2026-12-28: just the current seven days, and the Pitching Grid is where the
+days are programmed, so the build and day-type tools are gone).
 
 Everyone can look at any pitcher's program. A pitcher ticks boxes and rates
-arm feel only on their own; coaches can on anyone's, and only coaches get the
-build/edit tools. Callbacks (splash_report/callbacks.py) re-check all of that.
+arm feel only on their own; coaches can on anyone's. Callbacks
+(splash_report/callbacks.py) re-check that.
 """
 from __future__ import annotations
 
 from datetime import date, timedelta
+from html import escape
 
 import plotly.graph_objects as go
-from dash import dash_table, dcc, html
+from dash import dcc, html
 from flask_login import current_user
 
 from app.dashboards.shell import BLUE, CRIMSON
 from app.data import pitching_program as P
 from app.data import player_checkin as PC
 from app.data import splash_report as SR
+from app.data.pitching_grid import GRID_WEEK_TYPE
 
 _DAYS = ("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")
 _TEKO = "Teko, Arial, sans-serif"
@@ -26,8 +29,10 @@ _CARD = {"background": "rgba(255,255,255,.96)", "border": "1px solid #ddd", "bor
          "padding": "12px 14px", "boxShadow": "0 1px 4px rgba(0,0,0,.08)"}
 _BTN = {"border": "none", "borderRadius": "4px", "padding": "6px 14px", "cursor": "pointer",
         "fontWeight": "bold", "color": "#fff"}
-_LABEL = {"color": CRIMSON, "fontWeight": "bold", "fontSize": "13px", "display": "block",
-          "marginBottom": "4px"}
+
+GRID_URL = "/pitching-grid/"
+LOW_DAY_NOTE = ("Rate your arm 1 or 2 on a Moderate or High day and that day switches to a "
+                "low (Recovery) day right away. No need to submit anything.")
 
 
 def can_log(player_id) -> bool:
@@ -40,23 +45,18 @@ def can_log(player_id) -> bool:
     return own is not None and not SR.is_demo_player(player_id) and int(own) == int(player_id)
 
 
-def month_of(d: date) -> date:
-    return d.replace(day=1)
-
-
-def shift_month(first: date, months: int) -> date:
-    m = first.month - 1 + months
-    return date(first.year + m // 12, m % 12 + 1, 1)
+def week_of(d: date) -> date:
+    return P.monday_of(d)
 
 
 def default_window(player_id, today: date | None = None) -> str:
-    """The month shown first: this month, or the program's first month when
-    it hasn't started yet."""
+    """The week shown first (its Monday): this week, or the program's first
+    week when it hasn't started yet."""
     today = today or date.today()
     start = P.program_start(player_id) if player_id is not None else None
     if start is not None and start > today:
-        return month_of(start).isoformat()
-    return month_of(today).isoformat()
+        return week_of(start).isoformat()
+    return week_of(today).isoformat()
 
 
 def _btn(text, id_, color=BLUE, **style):
@@ -70,7 +70,7 @@ def _pill(template: str, kind: str) -> html.Span:
         "fontWeight": "bold", "fontSize": "14px"})
 
 
-# -------------------------------- calendar ---------------------------------
+# ---------------------------------- week -----------------------------------
 
 def _cell(iso: str, day: dict | None, prog: tuple[int, int] | None, kind: str | None,
           *, selected: bool, today: bool, thrown: dict | None = None) -> html.Button:
@@ -87,6 +87,14 @@ def _cell(iso: str, day: dict | None, prog: tuple[int, int] | None, kind: str | 
         body.append(html.Div(day["template"], style={"fontFamily": _TEKO, "fontSize": "21px",
                                                      "lineHeight": "1.1", "marginTop": "2px",
                                                      "color": "#161616"}))
+        if day.get("low_from"):
+            body.append(html.Div(f"was {day['low_from']} · arm feel",
+                                 style={"fontSize": "12px", "color": CRIMSON,
+                                        "fontWeight": "bold"}))
+        if day["week_type"] == GRID_WEEK_TYPE and day["note"]:
+            body.append(html.Div(day["note"], title="From the Pitching Grid",
+                                 style={"fontSize": "12px", "fontWeight": "bold",
+                                        "color": "#161616"}))
         body += [html.Div(w, style={"fontSize": "12px", "color": "#333"}) for w in day["work"]]
     if thrown:
         body.append(html.Div("⚾ " + PC.headline(thrown), title="Thrown (Trackman / live pen)",
@@ -101,15 +109,13 @@ def _cell(iso: str, day: dict | None, prog: tuple[int, int] | None, kind: str | 
 
 def calendar_view(player_id, window_start: str, selected: str, *, open_day: bool = False,
                   is_coach: bool = False) -> html.Div:
-    """One month, Monday to Sunday like the program weeks (2026-12-11, Brad:
-    a literal monthly calendar). Days from the months either side fill out
-    the first and last rows, faded. With `open_day`, the selected day's
-    checklist drops open under its week."""
+    """One week, Monday to Sunday (2026-12-28 coaches: just the current seven
+    days, not the month). With `open_day`, the selected day's checklist drops
+    open under the week when the day is in it."""
     if player_id is None:
         return html.Div("Select a pitcher.")
-    month = month_of(date.fromisoformat(window_start))
-    first = P.monday_of(month)
-    last = P.monday_of(shift_month(month, 1) - timedelta(days=1)) + timedelta(days=6)
+    first = week_of(date.fromisoformat(window_start))
+    last = first + timedelta(days=6)
     days = P.read_days(player_id, first, last)
     prog = P.progress(player_id, first, last)
     thrown = PC.throwing_days(player_id, first, last)
@@ -118,21 +124,20 @@ def calendar_view(player_id, window_start: str, selected: str, *, open_day: bool
     head = [html.Div(d, style={"textAlign": "center", "fontWeight": "bold", "color": "#555",
                                "fontSize": "13px"}) for d in _DAYS]
     cells = []
-    drop = day_view(player_id, selected, is_coach=is_coach) if open_day and selected else None
-    for i in range((last - first).days + 1):
-        day = first + timedelta(days=i)
-        iso = day.isoformat()
-        cell = _cell(iso, days.get(iso), prog.get(iso), kinds.get(iso),
-                     selected=iso == selected, today=iso == today, thrown=thrown.get(iso))
-        cells.append(cell if day.month == month.month
-                     else html.Div(cell, style={"opacity": "0.45"}))
-        if drop is not None and day.weekday() == 6 and P.monday_of(day) == P.monday_of(
-                date.fromisoformat(selected)):
-            cells.append(html.Div(drop, className="paw-week-drop",
-                                  style={"gridColumn": "1 / -1"}))
-    title = html.Div(f"{month:%B %Y}", style={"fontFamily": _TEKO, "fontSize": "28px",
-                                              "textAlign": "center", "lineHeight": "1",
-                                              "marginBottom": "6px"})
+    for i in range(7):
+        iso = (first + timedelta(days=i)).isoformat()
+        cells.append(_cell(iso, days.get(iso), prog.get(iso), kinds.get(iso),
+                           selected=iso == selected, today=iso == today, thrown=thrown.get(iso)))
+    drop = None
+    if open_day and selected and first.isoformat() <= selected <= last.isoformat():
+        drop = day_view(player_id, selected, is_coach=is_coach)
+    if drop is not None:
+        cells.append(html.Div(drop, className="paw-week-drop", style={"gridColumn": "1 / -1"}))
+    span = (f"{first:%b} {first.day} – {last:%b} {last.day}" if first.month != last.month
+            else f"{first:%b} {first.day} – {last.day}")
+    title = html.Div(f"Week of {span}, {last.year}", style={
+        "fontFamily": _TEKO, "fontSize": "28px", "textAlign": "center", "lineHeight": "1",
+        "marginBottom": "6px"})
     grid = html.Div(head + cells, style={
         "display": "grid", "gridTemplateColumns": "repeat(7, minmax(96px, 1fr))",
         "gap": "6px", "minWidth": "700px"})
@@ -146,9 +151,10 @@ def calendar_view(player_id, window_start: str, selected: str, *, open_day: bool
         style={"fontSize": "13px", "marginTop": "10px"})
     empty = None
     if not days:
-        empty = html.Div("No program this month yet."
-                         + (" Use Build program above to lay one down." if
-                            getattr(current_user, "is_coach", False) else ""),
+        empty = html.Div(["No program this week yet.",
+                          html.Span([" Coaches program the week on the ",
+                                     html.A("Pitching Grid", href=GRID_URL), "."])
+                          if getattr(current_user, "is_coach", False) else None],
                          style={"padding": "8px 0", "fontWeight": "bold", "color": CRIMSON})
     # The day-tap callback also listens to the open day's ‹ › ✕ buttons, and
     # Dash skips a callback whose inputs aren't on the page, so with no day
@@ -201,9 +207,12 @@ def _item_row(item: dict, checks: set, enabled: bool) -> html.Div:
         "borderTop": "1px solid #eee"})
 
 
-def _arm_row(arm_feel, enabled: bool, d: date | None = None) -> html.Div:
+def _arm_row(arm_feel, enabled: bool, d: date | None = None, note: str = "") -> html.Div:
+    """The 1-5 buttons, then an optional note on the rating; hovering the
+    picked button shows its note (2026-12-28 coaches)."""
     buttons = [html.Button(str(n), id={"type": "prog-arm", "score": n}, n_clicks=0,
-                           disabled=not enabled, style={
+                           disabled=not enabled,
+                           title=note if note and arm_feel == n else None, style={
         "flex": "1", "padding": "8px 0", "borderRadius": "6px", "fontWeight": "bold",
         "fontSize": "16px", "cursor": "pointer" if enabled else "default",
         "background": CRIMSON if arm_feel == n else "#fff",
@@ -216,9 +225,15 @@ def _arm_row(arm_feel, enabled: bool, d: date | None = None) -> html.Div:
                  style={"fontWeight": "bold", "marginBottom": "6px", "display": "flex",
                         "justifyContent": "space-between", "gap": "8px", "flexWrap": "wrap"}),
         html.Div(buttons, style={"display": "flex", "gap": "8px"}),
-        html.Div([html.Span("Sore, tell coach"), html.Span("Great")],
+        html.Div([html.Span(P.ARM_FEEL_ENDS[0]), html.Span(P.ARM_FEEL_ENDS[1])],
                  style={"display": "flex", "justifyContent": "space-between", "fontSize": "13px",
                         "color": "#555", "marginTop": "4px"}),
+        dcc.Input(id="prog-arm-note", type="text", value=note, debounce=True,
+                  disabled=not enabled, maxLength=P.ARM_NOTE_MAX,
+                  placeholder="Add a note on your rating (optional)" if enabled else "",
+                  style={"width": "100%", "marginTop": "8px", "padding": "6px 8px",
+                         "border": "1px solid #ccc", "borderRadius": "6px",
+                         "fontSize": "14px", "boxSizing": "border-box"}),
     ], style={**_CARD, "borderTop": f"3px solid {CRIMSON}"})
 
 
@@ -229,31 +244,14 @@ def arm_panel(player_id, iso: str) -> html.Div:
         return html.Div()
     d = date.fromisoformat(iso)
     log = P.read_log(player_id, d)
-    return html.Div([_arm_row(log["arm_feel"], can_log(player_id), d), _arm_trend(player_id, d)],
-                    className="paw-arm-panel")
-
-
-def _day_type_row(player_id, plan: dict | None) -> html.Div:
-    """Coaches change one pitcher's single day (say Tuesday to Off) without
-    rebuilding weeks; the day's sprint/lift work and note stay."""
-    names = P.template_names(player_id)
-    return html.Div([
-        html.Span("Day type", style={**_LABEL, "margin": "0"}),
-        html.Div(dcc.Dropdown(id="prog-day-template", clearable=False,
-                              options=[{"label": n, "value": n} for n in names],
-                              value=plan["template"] if plan else None,
-                              placeholder="Pick a day type"),
-                 style={"flex": "1", "minWidth": "160px"}),
-        _btn("Set this day", "prog-day-set", CRIMSON),
-    ], className="paw-day-type", style={"display": "flex", "gap": "8px", "alignItems": "center",
-                                        "flexWrap": "wrap", "marginBottom": "10px"})
+    return html.Div([_arm_row(log["arm_feel"], can_log(player_id), d, log["arm_note"]),
+                     _arm_trend(player_id, d)], className="paw-arm-panel")
 
 
 def day_view(player_id, iso: str, *, is_coach: bool):
     """The checklist that drops open under a tapped day: the day's type,
     what was thrown, and its boxes. An Off day (or nothing planned) has no
-    checklist, so it opens nothing for a pitcher unless something was thrown
-    that day; a coach still gets the day-type picker."""
+    checklist, so it opens nothing unless something was thrown that day."""
     if player_id is None:
         return None
     d = date.fromisoformat(iso)
@@ -263,7 +261,8 @@ def day_view(player_id, iso: str, *, is_coach: bool):
                "padding": "4px 14px", "fontSize": "18px", "cursor": "pointer"}
     sub = []
     if plan and week:
-        sub.append(f"Week {week}" + (f" · {plan['week_type']} week" if plan["week_type"] else ""))
+        ab = plan["week_type"] if plan["week_type"] in ("A", "B") else None
+        sub.append(f"Week {week}" + (f" · {ab} week" if ab else ""))
     header = html.Div([
         html.Button("‹", id="prog-prev-day", n_clicks=0, style=nav_btn),
         html.Div([html.Div(f"{d:%A}, {d:%b} {d.day}", style={"fontWeight": "bold",
@@ -277,19 +276,27 @@ def day_view(player_id, iso: str, *, is_coach: bool):
                               style={**nav_btn, "marginLeft": "6px"})]),
     ], style={"display": "flex", "justifyContent": "space-between", "alignItems": "center",
               "marginBottom": "10px"})
-    parts = [header, _day_type_row(player_id, plan) if is_coach else None]
+    parts = [header]
+    if plan and plan.get("low_from"):
+        parts.append(html.Div([html.Strong("Moved to a low day. "),
+                               f"Arm feel was rated 1 or 2 on this {plan['low_from']} day."],
+                              style={**_CARD, "borderLeft": f"5px solid {CRIMSON}",
+                                     "marginBottom": "10px"}))
+    if plan and plan["week_type"] == GRID_WEEK_TYPE and plan["note"]:
+        parts.append(html.Div([html.Strong("Pitching Grid: "), plan["note"]],
+                              style={**_CARD, "marginBottom": "10px"}))
     thrown = PC.throwing_days(player_id, d, d).get(iso)
     if thrown:
         parts.append(_thrown_card(thrown))
     if plan is None or plan["kind"] == "off":
-        if not thrown and not is_coach:
+        if not thrown:
             return None
         parts.append(html.Div("Off day." if plan else "Nothing planned for this day.",
                               style={"padding": "6px 0", "fontWeight": "bold"}))
     else:
         log = P.read_log(player_id, d)
         enabled = can_log(player_id)
-        if plan["note"]:
+        if plan["note"] and plan["week_type"] != GRID_WEEK_TYPE:
             parts.append(html.Div([html.Strong("Coach note: "), plan["note"]],
                                   style={**_CARD, "marginBottom": "10px"}))
         all_keys = [k for items in plan["sections"].values() for it in items for k in it["keys"]]
@@ -351,10 +358,28 @@ def _thrown_card(thrown: dict[str, dict]) -> html.Div:
 _FEEL_COLOR = {1: "#c0193a", 2: "#e0663a", 3: "#d9a400", 4: "#6aa84f", 5: "#3E9B5B"}
 
 
+def hover_note(note: str) -> str:
+    """A rating's note under its score in the trend's hover box, wrapped so a
+    long one stays readable."""
+    if not note:
+        return ""
+    lines, line = [], ""
+    for word in note.split():
+        if line and len(line) + len(word) > 40:
+            lines.append(line)
+            line = word
+        else:
+            line = f"{line} {word}".strip()
+    lines.append(line)
+    return "<br>" + "<br>".join(escape(x) for x in lines)
+
+
 def _arm_trend(player_id, d: date) -> html.Div:
-    """Arm feel for the four weeks up to the selected day."""
+    """Arm feel for the four weeks up to the selected day. A dot with a note
+    is drawn bigger; hovering it shows the note."""
     first = d - timedelta(days=27)
     log = P.arm_feel_log(player_id, first, d)
+    notes = P.arm_notes(player_id, first, d)
     head = html.Div([html.Span("ARM FEEL · LAST 4 WEEKS", style={"fontFamily": _TEKO,
                                                                   "fontSize": "22px"}),
                      html.Span(f"avg {sum(log.values()) / len(log):.1f}" if log else "",
@@ -369,9 +394,12 @@ def _arm_trend(player_id, d: date) -> html.Div:
         ys = [log[x] for x in xs]
         fig = go.Figure(go.Scatter(
             x=xs, y=ys, mode="lines+markers", line=dict(color="#bbb", width=2),
-            marker=dict(size=11, color=[_FEEL_COLOR[y] for y in ys],
-                        line=dict(color="#fff", width=1)),
-            hovertemplate="%{x|%a %b %-d}: %{y}<extra></extra>"))
+            marker=dict(size=[15 if x in notes else 11 for x in xs],
+                        color=[_FEEL_COLOR[y] for y in ys],
+                        line=dict(color=["#161616" if x in notes else "#fff" for x in xs],
+                                  width=1)),
+            customdata=[hover_note(notes.get(x, "")) for x in xs],
+            hovertemplate="%{x|%a %b %-d}: %{y}%{customdata}<extra></extra>"))
         fig.update_layout(
             height=170, margin=dict(l=26, r=8, t=8, b=24), showlegend=False,
             paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(255,255,255,0.9)",
@@ -381,86 +409,9 @@ def _arm_trend(player_id, d: date) -> html.Div:
             yaxis=dict(range=[0.5, 5.5], tickvals=[1, 2, 3, 4, 5], gridcolor="#eee"))
         body = dcc.Graph(figure=fig, config={"displayModeBar": False},
                          style={"height": "170px"})
-    return html.Div([head, body, html.Div("1 = sore · 5 = great",
-                                          style={"fontSize": "12px", "color": "#666"})],
+    foot = f"1 = {P.ARM_FEEL_ENDS[0]} · 5 = {P.ARM_FEEL_ENDS[1]} · hover a dot to read its note"
+    return html.Div([head, body, html.Div(foot, style={"fontSize": "12px", "color": "#666"})],
                     style={**_CARD, "borderTop": f"3px solid {CRIMSON}", "marginBottom": "10px"})
-
-
-# --------------------------------- coach tools -----------------------------
-
-def _template_editor(player_id) -> html.Details:
-    names = P.template_names(player_id)
-    columns = [{"name": "Section", "id": "section"}, {"name": "Item", "id": "title"},
-               {"name": "Prescription", "id": "rx"}, {"name": "Note", "id": "note"},
-               {"name": "Boxes (comma-separated)", "id": "boxes"}]
-    return html.Details([
-        html.Summary("Day types", style={"fontWeight": "bold", "color": CRIMSON,
-                                         "cursor": "pointer", "fontSize": "16px"}),
-        html.Div([
-            html.Div([
-                html.Div([html.Label("Day type", style=_LABEL),
-                          dcc.Dropdown(id="prog-tpl-name", value=names[0], clearable=False,
-                                       options=[{"label": n, "value": n} for n in names],
-                                       style={"minWidth": "180px"})]),
-                html.Div([html.Label("Kind", style=_LABEL),
-                          dcc.Dropdown(id="prog-tpl-kind", clearable=False,
-                                       options=[{"label": P.KIND_LABELS[k], "value": k}
-                                                for k in P.KINDS], style={"minWidth": "150px"})]),
-                html.Div([html.Label("Applies to", style=_LABEL),
-                          dcc.RadioItems(id="prog-tpl-scope", value="team", inline=True,
-                                         options=[{"label": " Whole team", "value": "team"},
-                                                  {"label": " This pitcher only",
-                                                   "value": "player"}],
-                                         labelStyle={"marginRight": "14px"})]),
-                html.Div([html.Label("New day type", style=_LABEL),
-                          html.Div([dcc.Input(id="prog-tpl-new", type="text",
-                                              placeholder="e.g. Bullpen day",
-                                              style={"width": "150px"}),
-                                    _btn("Create", "prog-tpl-create", BLUE)],
-                                   style={"display": "flex", "gap": "6px"})]),
-            ], style={"display": "flex", "gap": "18px", "flexWrap": "wrap",
-                      "alignItems": "flex-end"}),
-            html.Div(id="prog-tpl-hint", style={"margin": "8px 0", "fontWeight": "bold",
-                                                "color": CRIMSON}),
-            dash_table.DataTable(
-                id="prog-tpl-items", columns=columns, data=[], editable=True, row_deletable=True,
-                style_table={"overflowX": "auto"},
-                style_header={"backgroundColor": CRIMSON, "color": "#fff", "fontWeight": "bold"},
-                style_cell={"textAlign": "left", "padding": "6px", "whiteSpace": "normal",
-                            "height": "auto", "minWidth": "90px", "fontFamily": "Arial"}),
-            html.Div([_btn("Add item", "prog-tpl-add"), _btn("Save day type", "prog-tpl-save",
-                                                             CRIMSON),
-                      _btn("Use team version", "prog-tpl-reset", BLUE)],
-                     style={"display": "flex", "gap": "8px", "marginTop": "8px"}),
-        ], style={"marginTop": "10px"}),
-    ], style={**_CARD, "marginBottom": "10px"})
-
-
-def _build_form(player_id) -> html.Details:
-    end = P.program_end(player_id) if player_id is not None else None
-    start = (P.monday_of(end) + timedelta(weeks=1)) if end else P.monday_of(date.today())
-    return html.Details([
-        html.Summary("Build program", style={"fontWeight": "bold", "color": CRIMSON,
-                                             "cursor": "pointer", "fontSize": "16px"}),
-        html.Div([
-            html.Div([html.Label("Starting the week of", style=_LABEL),
-                      dcc.DatePickerSingle(id="prog-build-start", date=start.isoformat(),
-                                           display_format="MM/DD/YYYY", first_day_of_week=1)]),
-            html.Div([html.Label("Weeks", style=_LABEL),
-                      dcc.Input(id="prog-build-weeks", type="number", min=1, max=52, value=5,
-                                style={"width": "70px"})]),
-            html.Div([html.Label("First week", style=_LABEL),
-                      dcc.Dropdown(id="prog-build-first", value="A", clearable=False,
-                                   options=[{"label": "A week (two velo days)", "value": "A"},
-                                            {"label": "B week (one velo day)", "value": "B"}],
-                                   style={"minWidth": "200px"})]),
-            _btn("Build", "prog-build", CRIMSON),
-        ], style={"display": "flex", "gap": "18px", "flexWrap": "wrap", "alignItems": "flex-end",
-                  "marginTop": "10px"}),
-        html.Div("Weeks alternate A and B. Building over days that are already planned "
-                 "replaces their plan; boxes already ticked stay.",
-                 style={"marginTop": "8px", "fontSize": "14px"}),
-    ], style={**_CARD, "marginBottom": "10px"})
 
 
 def panels(player_id, *, is_coach: bool) -> list:
@@ -474,10 +425,13 @@ def panels(player_id, *, is_coach: bool) -> list:
         html.Div([
             html.Span("WEEK PLAN", style={"fontFamily": _TEKO, "fontSize": "30px",
                                           "color": CRIMSON}),
-            html.Div([_btn("← Prev month", "prog-prev-weeks", BLUE),
-                      _btn("Today", "prog-today", BLUE),
-                      _btn("Next month →", "prog-next-weeks", BLUE)],
-                     style={"display": "flex", "gap": "6px"}),
+            html.Div([_btn("← Prev week", "prog-prev-weeks", BLUE),
+                      _btn("This week", "prog-today", BLUE),
+                      _btn("Next week →", "prog-next-weeks", BLUE),
+                      html.A("Pitching Grid", href=GRID_URL, style={
+                          **_BTN, "backgroundColor": CRIMSON, "textDecoration": "none",
+                          "display": "inline-block"})],
+                     style={"display": "flex", "gap": "6px", "flexWrap": "wrap"}),
         ], style={"display": "flex", "justifyContent": "space-between", "alignItems": "center",
                   "flexWrap": "wrap", "gap": "8px", "marginBottom": "8px"}),
         html.Div(calendar_view(player_id, window, today, open_day=True, is_coach=is_coach),
@@ -492,9 +446,9 @@ def panels(player_id, *, is_coach: bool) -> list:
                                           "textAlign": "center", "minHeight": "20px"}),
         tab_panel("calendar", html.Div([
             html.Div(arm_panel(player_id, today), id="prog-arm"),
-            _build_form(player_id) if is_coach else None,
             calendar,
-            html.Div(_template_editor(player_id), style={"marginTop": "10px"})
-            if is_coach else None,
+            html.Div(LOW_DAY_NOTE, className="paw-low-day-note",
+                     style={"fontSize": "13px", "color": "#555", "textAlign": "center",
+                            "padding": "10px 4px 4px"}),
         ], className="paw-day-col")),
     ]

@@ -174,3 +174,55 @@ def test_a_coach_saved_checklist_wins_over_the_built_in_list(app):
     assert [i["title"] for i in P.checklist(PID, MON)["sections"]["Throw"]] == ["Our own Recovery"]
     assert [i["title"] for i in P.get_template("Moderate")["items"]] == ["Our own Moderate"]
     assert [i["title"] for i in P.get_template("Plyo Velo")["items"]] == ["Our own Plyo Velo"]
+
+
+# --- 2026-12-28: auto low day and the arm-feel note ---
+
+def test_low_rating_lowers_only_moderate_and_high_days_and_nothing_turns_it_back(app):
+    P.build_program(PID, MON, 1)
+    tue, wed, sun = MON + timedelta(days=1), MON + timedelta(days=2), MON + timedelta(days=6)
+    assert P.set_arm_feel(PID, tue, 1) == "High"
+    assert P.read_days(PID, tue, tue)[tue.isoformat()]["template"] == P.LOW_DAY_TEMPLATE
+    # A 3+ afterwards does not turn it back: still an open question with the coaches.
+    assert P.set_arm_feel(PID, tue, 4) is None
+    assert P.read_days(PID, tue, tue)[tue.isoformat()]["template"] == P.LOW_DAY_TEMPLATE
+    assert P.set_arm_feel(PID, MON, 3) is None  # a 3 on a Moderate day changes nothing
+    assert P.read_days(PID, MON, MON)[MON.isoformat()]["template"] == "Moderate"
+    assert P.set_arm_feel(PID, wed, 2) is None  # already a Recovery day
+    assert P.set_arm_feel(PID, sun, 1) is None  # Off stays Off
+    assert P.read_days(PID, sun, sun)[sun.isoformat()]["template"] == "Off"
+    assert P.set_arm_feel(PID, MON + timedelta(days=20), 1) is None  # nothing planned
+
+
+def test_a_coach_replanning_a_lowered_day_wins(app):
+    P.build_program(PID, MON, 1)
+    tue = MON + timedelta(days=1)
+    P.set_arm_feel(PID, tue, 2)
+    P.save_day(PID, tue, "Off", [])
+    assert P.read_days(PID, tue, tue)[tue.isoformat()]["template"] == "Off"
+    P.save_day(PID, tue, "Moderate", [])
+    assert P.read_days(PID, tue, tue)[tue.isoformat()]["template"] == P.LOW_DAY_TEMPLATE
+
+
+def test_arm_note_is_trimmed_capped_and_clearable(app):
+    assert P.set_arm_note(PID, MON, "  a bit   tight ") == "a bit tight"
+    assert P.read_log(PID, MON)["arm_note"] == "a bit tight"
+    assert P.arm_notes(PID, MON, MON) == {MON.isoformat(): "a bit tight"}
+    assert len(P.set_arm_note(PID, MON, "x" * 900)) == P.ARM_NOTE_MAX
+    P.set_arm_note(PID, MON, "")
+    assert P.read_log(PID, MON)["arm_note"] == "" and P.arm_notes(PID, MON, MON) == {}
+
+
+def test_new_log_columns_are_added_to_an_existing_table(app, tmp_path):
+    from sqlalchemy import create_engine, inspect, text
+    eng = create_engine(f"sqlite:///{tmp_path / 'old.db'}")
+    with eng.begin() as c:
+        c.execute(text("CREATE TABLE program_logs (player_id BIGINT, day DATE, arm_feel SMALLINT,"
+                       " checks TEXT, updated_at DATETIME, updated_by INTEGER)"))
+        c.execute(text("INSERT INTO program_logs VALUES (1, '2026-12-01', 4, '[]', NULL, NULL)"))
+    P.ensure_columns(eng)
+    P.ensure_columns(eng)  # twice is fine
+    cols = {c["name"] for c in inspect(eng).get_columns("program_logs")}
+    assert {"arm_note", "low_from"} <= cols
+    with eng.connect() as c:
+        assert c.execute(text("SELECT arm_feel FROM program_logs")).scalar() == 4
