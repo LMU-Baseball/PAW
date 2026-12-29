@@ -15,6 +15,7 @@ from scripts.pitch_video_clips import (
     Segment,
     TimelineSegment,
     build_corrector,
+    cut_clip,
     confidence_flag,
     continuous_timeline,
     find_game_csv,
@@ -316,3 +317,18 @@ def test_predict_continuous_rejects_an_unknown_anchor_file():
     tl = [TimelineSegment("a", 0.0, 1080.0, 0.0)]
     with pytest.raises(ValueError):
         predict_continuous(_pitches(5000.0), tl, "zzz", 596.0, 1, 3.0, 4.0)
+
+
+# ---------------------------------------------------------------------------
+# cut_clip
+# ---------------------------------------------------------------------------
+
+def test_cut_clip_keeps_the_source_frame_rate(monkeypatch):
+    calls = []
+    monkeypatch.setattr("scripts.pitch_video_clips.subprocess.run",
+                        lambda cmd, **kw: calls.append(cmd))
+    cut_clip("in.mp4", 10.0, 2.0, 3.0, "out.mp4")
+    cmd = calls[0]
+    assert cmd[cmd.index("-fps_mode") + 1] == "passthrough"
+    assert "-r" not in cmd
+    assert not any("fps=" in part for part in cmd)

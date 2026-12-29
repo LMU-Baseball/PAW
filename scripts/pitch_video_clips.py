@@ -276,11 +276,13 @@ def cut_clip(video_path: str, center: float, pad_before: float, pad_after: float
     to the nearest keyframe, silently shifting the clip start by up to a
     couple of seconds -- not acceptable when timing accuracy is the whole
     point. Audio is dropped -- these cameras' audio tracks were checked and
-    found to be silent (flat zero) throughout."""
+    found to be silent (flat zero) throughout. Every source frame is kept
+    (no fps filter, `-fps_mode passthrough`): the Vivitar side cameras shoot
+    ~60 fps, and an earlier per-game cutter's `fps=30` threw half of them away."""
     start = max(0.0, center - pad_before)
     duration = pad_before + pad_after
     cmd = [_ffmpeg_path(), "-y", "-ss", f"{start:.2f}", "-i", video_path,
-           "-t", f"{duration:.2f}", "-an", "-c:v", "libx264",
+           "-t", f"{duration:.2f}", "-an", "-fps_mode", "passthrough", "-c:v", "libx264",
            "-preset", "veryfast", "-crf", "26", out_path]
     subprocess.run(cmd, check=True, capture_output=True)
 
