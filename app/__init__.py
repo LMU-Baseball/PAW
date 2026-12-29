@@ -67,6 +67,7 @@ def create_app(config_object=Config) -> Flask:
     from app.data import paw_weekly  # noqa: F401  (registers weekly-summary tables)
     from app.data import pitching_program  # noqa: F401  (registers program tables)
     from app.data import pitching_grid  # noqa: F401  (registers Pitching Grid tables)
+    from app.data import arm_care  # noqa: F401  (registers Lions Arm Care tables)
 
     from app.auth.routes import auth_bp
     from app.main.routes import main_bp
@@ -84,6 +85,8 @@ def create_app(config_object=Config) -> Flask:
 
     from app.iron_den.routes import iron_bp
     server.register_blueprint(iron_bp)
+    from app.arm_care.routes import arm_bp
+    server.register_blueprint(arm_bp)
 
     from app.auth.access import register_recruit_guard
     register_recruit_guard(server)
